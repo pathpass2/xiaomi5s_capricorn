@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       kernel_ref:
-        description: "Mainline kernel ref (sm7150-mainline/linux)"
+        description: "Mainline kernel ref (sm7150-mainline/linux). v7.1_rc3 = 最新预发布候选版；v6.18.0 = 最新正式版（已实测可引导）"
         required: true
-        default: "v6.18.0"
+        default: "v7.1_rc3"
       uboot_ref:
         description: "U-Boot ref (sm7150-mainline/u-boot)"
         required: true
