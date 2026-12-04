@@ -378,6 +378,7 @@ jobs:
 
           刷机 (fastboot):
             fastboot flashing unlock
+            fastboot erase dtbo
             fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
             fastboot flash cache boot-sm7150-davinci-visionox.img
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
@@ -415,6 +416,7 @@ jobs:
 
             刷机顺序：
             ```
+            fastboot erase dtbo
             fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
             fastboot flash cache boot-sm7150-davinci-visionox.img
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
