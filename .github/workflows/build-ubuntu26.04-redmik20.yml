@@ -1,20 +1,16 @@
-name: Build Ubuntu 26.04 Server — Redmi K20 (sm7150)
+name: Build Ubuntu 26.04 Server — Redmi K20 (sm7150) [full source build]
 
 on:
   workflow_dispatch:
     inputs:
-      kernel_release:
-        description: "Kernel binary release tag (pathpass2/linux). Source: sm7150-mainline/linux v6.18.0, which publishes source only."
+      kernel_ref:
+        description: "Mainline kernel ref (sm7150-mainline/linux)"
         required: true
-        default: "redmik20_visionox_v6.18.0"
-      kernel_version:
-        description: "Kernel version string in release assets (trailing '+' and alphabetic suffixes are stripped automatically)"
+        default: "v6.18.0"
+      uboot_ref:
+        description: "U-Boot ref (sm7150-mainline/u-boot)"
         required: true
-        default: "6.18.0"
-      uboot_release:
-        description: "U-Boot release tag (sm7150-mainline/u-boot)"
-        required: true
-        default: "2025-12-02"
+        default: "tauchgang"
       apt_mirror:
         description: "APT mirror host (no scheme, no path)"
         required: true
@@ -28,27 +24,32 @@ env:
   DEBVER: "26.04"
   SUITE: resolute
   DEVICE: davinci
-  SOC: sm7150
   MNT: /mnt/rootfs
-  IMG_SIZE: 4G
+  IMG_SIZE: 5G
   USER_NAME: pathpass2
+  ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
+  CROSS_COMPILE: aarch64-linux-gnu-
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
-      - name: Checkout
+      - name: Checkout this repo (contains k20-assets)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Install host dependencies
         run: |
           set -euxo pipefail
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libgnutls28-dev \
+            gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             qemu-user-static binfmt-support qemu-utils \
-            android-sdk-libsparse-utils e2fsprogs dosfstools \
-            wget curl unzip zip
+            android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
+            wget curl unzip zip git rsync
 
       - name: Ensure aarch64 binfmt handler
         run: |
@@ -57,109 +58,143 @@ jobs:
           handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
           if [ ${#handlers[@]} -eq 0 ]; then
             docker run --rm --privileged tonistiigi/binfmt --install arm64
-            handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
           fi
-          [ ${#handlers[@]} -gt 0 ] || { echo "::error::aarch64 binfmt handler 注册失败"; exit 1; }
           test -x /usr/bin/qemu-aarch64-static
 
-      - name: Download kernel, firmware and u-boot assets
-        env:
-          KERNEL_RELEASE: ${{ inputs.kernel_release }}
-          KVER_RAW: ${{ inputs.kernel_version }}
-          UBOOT_RELEASE: ${{ inputs.uboot_release }}
+      - name: Build mkbootimg (osm0sis fork)
         run: |
           set -euxo pipefail
-          # 规范化内核版本：去掉 '+' 及其后内容（5.15.0+ -> 5.15.0），
-          # 去掉带字母的长后缀/git hash（5.15.0-abc123def -> 5.15.0），保留纯数字 ABI 后缀（5.15.0-191）
-          KVER="${KVER_RAW%%+*}"
-          KVER=$(printf '%s' "$KVER" | sed -E 's/-[0-9]*[[:alpha:]][[:alnum:]._-]*$//')
-          echo "KVER=$KVER" >> "$GITHUB_ENV"
-          echo "::notice::kernel_version = $KVER_RAW -> $KVER"
-          A="$RUNNER_TEMP/assets"
-          mkdir -p "$A" && cd "$A"
-          # sm7150-mainline/linux (v6.18.0) 只发源码，编译产物（boot.img/pmos.conf/modules/firmware）
-          # 取自 pathpass2/linux 同版本 release
-          BASE="https://github.com/pathpass2/linux/releases/download/${KERNEL_RELEASE}"
-          curl -fL --retry 3 -o boot.img "$BASE/redmik20_sm7150_${KVER}_boot.img"
-          curl -fL --retry 3 -o modules.tar.gz "$BASE/${KVER}-modules.tar.gz"
-          curl -fL --retry 3 -o headers.tar.gz "$BASE/linux-headers-${KVER}.tar.gz"
-          curl -fL --retry 3 -o kernel-firmware.tar.gz "$BASE/redmik20_sm7150_firmware.tar.gz"
-          curl -fL --retry 3 -o uboot-visionox.img \
-            "https://github.com/sm7150-mainline/u-boot/releases/download/${UBOOT_RELEASE}/u-boot-sm7150-xiaomi-davinci-visionox.img"
-          curl -fL --retry 3 -o uboot-samsung.img \
-            "https://github.com/sm7150-mainline/u-boot/releases/download/${UBOOT_RELEASE}/u-boot-sm7150-xiaomi-davinci-samsung.img"
-          curl -fL --retry 3 -o device-firmware.tar.gz \
-            "https://codeload.github.com/sm7150-mainline/firmware-xiaomi-davinci/tar.gz/refs/heads/main"
-          ls -lh
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 https://github.com/osm0sis/mkbootimg.git
+          cd mkbootimg
+          CFLAGS=-Wstringop-overflow=0 make mkbootimg
+          echo "$RUNNER_TEMP/mkbootimg" >> "$GITHUB_PATH"
 
-      - name: Read root UUID from boot.img (UUID must match)
+      - name: Clone mainline kernel source
+        env:
+          KERNEL_REF: ${{ inputs.kernel_ref }}
         run: |
           set -euxo pipefail
-          cd "$RUNNER_TEMP/assets"
-          sudo mkdir -p /tmp/bootmnt
-          sudo mount -o loop,ro boot.img /tmp/bootmnt
-          CONF=$(sudo find /tmp/bootmnt -type f -name 'pmos.conf' | head -n1)
-          if [ -z "$CONF" ]; then
-            echo "::error::boot.img 中找不到 loader/entries/pmos.conf"
-            exit 1
-          fi
-          sudo cat "$CONF" > "$RUNNER_TEMP/pmos.conf"
-          sudo umount /tmp/bootmnt
-          ROOT_UUID=$(sed -n 's/.*root=UUID=\([0-9a-fA-F-]\{36\}\).*/\1/p' "$RUNNER_TEMP/pmos.conf" | head -n1)
-          if [ -z "$ROOT_UUID" ]; then
-            echo "::error::pmos.conf 中没有 root=UUID=..."
-            cat "$RUNNER_TEMP/pmos.conf"
-            exit 1
-          fi
-          echo "ROOT_UUID=$ROOT_UUID" >> "$GITHUB_ENV"
-          echo "::notice::boot.img 要求 rootfs UUID = $ROOT_UUID，将按此值格式化根分区"
-          {
-            echo "### boot.img 启动项"
-            echo '```'
-            cat "$RUNNER_TEMP/pmos.conf"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/sm7150-mainline/linux.git kernel
+          cd kernel
+          echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
+          echo "KVER=$(make kernelversion)" >> "$GITHUB_ENV"
+
+      - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 主线提供 config fragment，直接作为 defconfig 使用
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150.config
+          # 打开 EFI 相关选项（u-boot 通过 EFI stub 引导 linux.efi）
+          ./scripts/config --set-val CONFIG_EFI y
+          ./scripts/config --set-val CONFIG_EFI_STUB y
+          ./scripts/config --set-val CONFIG_EFI_GENERIC_STUB y
+          ./scripts/config --set-val CONFIG_EFI_ZBOOT y
+          ./scripts/config --set-val CONFIG_FB_EFI n
+          # 清空 LOCALVERSION，保证版本号干净（6.18.0 而非 6.18.0-sm7150）
+          ./scripts/config --set-str CONFIG_LOCALVERSION ""
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+            Image vmlinuz.efi dtbs modules
+          mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+          # 模块目录名含 LOCALVERSION（如 6.18.0-sm7150），用它作为最终 KVER
+          KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
+          echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
+          echo "::notice::kernel version (with LOCALVERSION) = $KVER_ACTUAL"
+          ls -lh arch/arm64/boot/Image arch/arm64/boot/vmlinuz.efi
+          ls arch/arm64/boot/dts/qcom/ | grep -i davinci
+
+      - name: Clone U-Boot source
+        env:
+          UBOOT_REF: ${{ inputs.uboot_ref }}
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$UBOOT_REF" https://github.com/sm7150-mainline/u-boot.git uboot
+          echo "UBOOT_SRC=$RUNNER_TEMP/uboot" >> "$GITHUB_ENV"
+
+      - name: Build U-Boot for both panel variants
+        run: |
+          set -euxo pipefail
+          cd "$UBOOT_SRC"
+          make CROSS_COMPILE="$CROSS_COMPILE" O=.output \
+            qcom_defconfig qcom-phone.config tauchgang.config
+          for panel in visionox samsung; do
+            echo "===== building u-boot for panel: $panel ====="
+            OUT=".output-$panel"
+            rm -rf "$OUT"
+            cp -a .output "$OUT"
+            make CROSS_COMPILE="$CROSS_COMPILE" O="$OUT" -j"$(nproc)" \
+              CONFIG_DEFAULT_DEVICE_TREE=qcom/sm7150-xiaomi-davinci-$panel
+            gzip -c "$OUT/u-boot-nodtb.bin" > "$OUT/u-boot-nodtb.bin.gz"
+            cat "$OUT/u-boot-nodtb.bin.gz" \
+              "$OUT/dts/upstream/src/arm64/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
+              > "$OUT/uboot-dtb"
+            "$RUNNER_TEMP/mkbootimg/mkbootimg" --base 0x0 \
+              --kernel_offset 0x00008000 --pagesize 4096 \
+              --kernel "$OUT/uboot-dtb" \
+              -o "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img"
+          done
+          ls -lh "$RUNNER_TEMP"/u-boot-sm7150-xiaomi-davinci-*.img
+
+      - name: Prepare firmware
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 https://github.com/sm7150-mainline/firmware-xiaomi-davinci.git fw
+          mkdir -p "$RUNNER_TEMP/firmware"
+          cp -a fw/usr/lib/firmware/. "$RUNNER_TEMP/firmware/"
+          echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
+
+      - name: Assemble boot staging dir
+        run: |
+          set -euxo pipefail
+          A="$RUNNER_TEMP/assets"; mkdir -p "$A"
+          BUILD="$RUNNER_TEMP/bootbuild"
+          mkdir -p "$BUILD/boot/efi/boot" "$BUILD/boot/dtbs/qcom" "$BUILD/boot/loader/entries"
+          cp "$GITHUB_WORKSPACE/k20-assets/bootaa64.efi" "$BUILD/boot/efi/boot/"
+          cp "$KERNEL_SRC/arch/arm64/boot/vmlinuz.efi" "$BUILD/boot/linux.efi"
+          gzip -c "$KERNEL_SRC/arch/arm64/boot/Image" > "$BUILD/boot/vmlinuz"
+          cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-visionox.dtb" "$BUILD/boot/dtbs/qcom/"
+          cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-samsung.dtb" "$BUILD/boot/dtbs/qcom/"
+          cp "$GITHUB_WORKSPACE/k20-assets/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
+          sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
+          echo "===== pmos.conf ====="; cat "$BUILD/boot/loader/entries/pmos.conf"
+          echo "BOOT_BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "===== boot tree ====="; find "$BUILD/boot" -type f | sort
 
       - name: Build and configure rootfs
         env:
-          KVER: ${{ env.KVER }}
           APT_MIRROR: ${{ inputs.apt_mirror }}
           USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
         run: |
           set -euxo pipefail
-
           STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
-          {
-            echo "STAMP=$STAMP"
-            echo "RELEASE_TAG=ubuntu-26.04-sm7150-davinci-$STAMP"
-          } >> "$GITHUB_ENV"
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-26.04-sm7150-davinci-$STAMP" >> "$GITHUB_ENV"
 
-          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04-base-arm64.tar.gz"
-          curl -fL --retry 3 "$BASE_URL" -o /tmp/ubuntu-base.tar.gz
+          curl -fL --retry 3 \
+            "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04-base-arm64.tar.gz" \
+            -o /tmp/ubuntu-base.tar.gz
 
-          # UUID 必须与 boot.img/pmos.conf 完全一致，否则无法引导
           qemu-img create -f raw root.img "$IMG_SIZE"
           mkfs.ext4 -F -L "ubuntu-$DEBVER" -U "$ROOT_UUID" root.img
           UUID_NOW=$(blkid -o value -s UUID root.img)
-          if [ "$UUID_NOW" != "$ROOT_UUID" ]; then
-            echo "::error::mkfs 后 UUID 不一致: $UUID_NOW != $ROOT_UUID"
-            exit 1
-          fi
+          [ "$UUID_NOW" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch $UUID_NOW"; exit 1; }
 
           sudo mkdir -p "$MNT"
           sudo mount -o loop root.img "$MNT"
           cleanup() {
-            local rc=$?
-            set +e
+            local rc=$?; set +e
             sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
             sudo umount -R "$MNT" 2>/dev/null
-            if mountpoint -q "$MNT"; then
-              sleep 2
-              sudo fuser -km "$MNT" 2>/dev/null
-              sudo umount -R "$MNT"
-            fi
-            sudo sync
-            return $rc
+            if mountpoint -q "$MNT"; then sleep 2; sudo fuser -km "$MNT" 2>/dev/null; sudo umount -R "$MNT"; fi
+            sudo sync; return $rc
           }
           trap cleanup EXIT
 
@@ -183,11 +218,9 @@ jobs:
 
           echo "=========== APT 源 ==========="
           if ! apt-get update; then
-            echo "镜像 ${APT_MIRROR} 不可用，回退官方 ports 源"
             sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
             apt-get update
           fi
-
           cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
           Package: snapd
           Pin: release a=*
@@ -208,22 +241,17 @@ jobs:
             build-essential git pkg-config libudev-dev
 
           echo "=========== WiFi / 蓝牙守护组件 ==========="
-          # Ubuntu 有现成 deb 就直接用，没有再源码编译
           for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
-            apt-get install -y --no-install-recommends "$p" || echo "WARN: $p 不在软件源中，稍后源码编译"
+            apt-get install -y --no-install-recommends "$p" || echo "WARN: $p not in repo"
           done
-
           build_src() {
             local name="$1" repo="$2"
             command -v "$name" >/dev/null 2>&1 && return 0
-            echo "从源码编译 $name"
             git clone --depth 1 "$repo" "/tmp/src-$name" || return 0
             make -C "/tmp/src-$name" -j2 || return 0
-            local bin
-            bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
+            local bin; bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
             [ -n "$bin" ] && install -m 755 "$bin" "/usr/bin/$name" || true
-            local unit
-            unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
+            local unit; unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
             if [ -n "$unit" ]; then
               install -m 644 "$unit" "/lib/systemd/system/$name.service"
               systemctl enable "$name.service" || true
@@ -241,7 +269,6 @@ jobs:
           [Unit]
           Description=Set %i MAC address
           After=bluetooth.target
-
           [Service]
           Type=oneshot
           RemainAfterExit=yes
@@ -252,24 +279,13 @@ jobs:
           mkdir -p /etc/systemd/system/bluetooth.target.wants
           ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
 
-          echo "=========== 内核模块 / 头文件 / 固件 ==========="
-          mkdir -p /lib/modules/"$KVER" /usr/src
-          tar -xzf /tmp/modules.tar.gz -C /lib/modules/"$KVER"/
-          tar -xzf /tmp/headers.tar.gz -C /usr/src/
+          echo "=========== 内核模块 / 固件 ==========="
+          cp -a /tmp/modules/lib/modules/. /lib/modules/
           depmod -a "$KVER" || true
-
-          mkdir -p /tmp/kfw /tmp/dfw
-          tar -xzf /tmp/kernel-firmware.tar.gz -C /tmp/kfw
-          tar -xzf /tmp/device-firmware.tar.gz -C /tmp/dfw
-          cp -a /tmp/kfw/redmik20-firmware/firmware/. /lib/firmware/ 2>/dev/null || true
-          cp -a /tmp/kfw/redmik20-firmware/qcom/. /usr/share/qcom/ 2>/dev/null || true
-          cp -a /tmp/dfw/*/usr/lib/firmware/. /lib/firmware/ 2>/dev/null || true
-          cp -a /tmp/dfw/*/usr/share/qcom/. /usr/share/qcom/ 2>/dev/null || true
+          cp -a /tmp/firmware/. /lib/firmware/
 
           echo "=========== 用户与登录 ==========="
-          if ! id "$USER_NAME" >/dev/null 2>&1; then
-            useradd -m -s /bin/bash "$USER_NAME"
-          fi
+          if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
           echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
           for g in sudo video input audio dialout plugdev; do
             getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
@@ -283,7 +299,6 @@ jobs:
           PasswordAuthentication yes
           PermitRootLogin no
           SSHCONF
-
           mkdir -p /etc/systemd/system/getty@tty1.service.d
           cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
           [Service]
@@ -291,7 +306,7 @@ jobs:
           ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
           GETTY
 
-          echo "=========== 网络 / 时区 / locale ==========="
+          echo "=========== 网络 / 时区 ==========="
           echo "redmik20" > /etc/hostname
           mkdir -p /etc/NetworkManager/conf.d /etc/NetworkManager/system-connections
           cat > /etc/NetworkManager/conf.d/10-globally-managed-devices.conf <<'NMCONF'
@@ -312,7 +327,6 @@ jobs:
           method=auto
           NMCONN
           chmod 600 /etc/NetworkManager/system-connections/default-wired.nmconnection
-
           ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
           echo Asia/Shanghai > /etc/timezone
           for loc in zh_CN.UTF-8 en_US.UTF-8; do
@@ -326,7 +340,6 @@ jobs:
           for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
-          mkdir -p /etc/systemd/system-preset
           cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
           enable qrtr-ns.service
           enable rmtfs.service
@@ -336,80 +349,92 @@ jobs:
           enable bluetooth.service
           PRESET
 
-          update-initramfs -c -k "$KVER" || update-initramfs -c -k all || true
+          echo "=========== initramfs ==========="
+          sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          update-initramfs -c -k "$KVER"
 
           echo "=========== 断言 ==========="
-          for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules; do
-            [ -e "$f" ] || { echo "缺少 $f"; exit 1; }
+          for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-"$KVER"; do
+            [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
-
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
           echo "Ubuntu 26.04 Server for Redmi K20 (sm7150)" > /etc/motd
-          echo "=========== 完成 ==========="
+          echo "=========== done ==========="
           CHROOT_EOF
 
           sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
-          for f in modules.tar.gz headers.tar.gz kernel-firmware.tar.gz device-firmware.tar.gz; do
-            sudo cp "$RUNNER_TEMP/assets/$f" "$MNT/tmp/"
-          done
+          sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
+          sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+          sudo cp -a "$RUNNER_TEMP/firmware/." "$MNT/tmp/firmware/"
           sudo chroot "$MNT" env \
             SUITE="$SUITE" DEBVER="$DEBVER" KVER="$KVER" \
             APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
             USER_PASSWORD="$USER_PASSWORD" \
             /bin/bash /tmp/configure-chroot.sh
-          sudo rm -f "$MNT/tmp"/*.tar.gz "$MNT/tmp/configure-chroot.sh"
+          sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
 
-          echo "=========== 根分区 UUID 复核 ==========="
-          sudo chroot "$MNT" blkid /dev/loop0 2>/dev/null || true
+          sudo cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD/boot/initramfs"
+          sudo chown -R "$USER:$USER" "$BOOT_BUILD"
           df -h "$MNT"
+
+      - name: Finalize boot.img
+        run: |
+          set -euxo pipefail
+          A="$RUNNER_TEMP/assets"; mkdir -p "$A"
+          cp "$KERNEL_SRC/System.map" "$BOOT_BUILD/boot/System.map" 2>/dev/null || true
+          cp "$KERNEL_SRC/.config" "$BOOT_BUILD/boot/config" 2>/dev/null || true
+          echo "===== final boot tree ====="; find "$BOOT_BUILD/boot" -type f | sort
+          dd if=/dev/zero of="$A/boot.img" bs=1M count=512
+          mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$A/boot.img"
+          mkdir -p "$RUNNER_TEMP/boot-mnt"
+          sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$A/boot.img" "$RUNNER_TEMP/boot-mnt"
+          cp -a "$BOOT_BUILD/boot/." "$RUNNER_TEMP/boot-mnt/"
+          sync
+          sudo umount "$RUNNER_TEMP/boot-mnt"
+          sudo mkdir -p /tmp/bootverify
+          sudo mount -o loop,ro "$A/boot.img" /tmp/bootverify
+          sudo cat /tmp/bootverify/loader/entries/pmos.conf
+          sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
+          sudo umount /tmp/bootverify
+          ls -lh "$A/boot.img"
 
       - name: Verify and package images
         run: |
           set -euxo pipefail
-          mountpoint -q "$MNT" && { echo "::error::镜像仍挂载，拒绝打包"; exit 1; }
-          set +e
-          e2fsck -f -y root.img
-          rc=$?
-          set -e
-          [ "$rc" -lt 4 ] || { echo "::error::文件系统有未修复错误"; exit 1; }
-
-          OUT="$GITHUB_WORKSPACE/output"
-          mkdir -p "$OUT"
+          mountpoint -q "$MNT" && { echo "::error::rootfs still mounted"; exit 1; }
+          set +e; e2fsck -f -y root.img; rc=$?; set -e
+          [ "$rc" -lt 4 ] || { echo "::error::fs errors"; exit 1; }
+          OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
           img2simg root.img "$OUT/ubuntu-26.04-server-sm7150-davinci-rootfs.img"
           cp "$RUNNER_TEMP/assets/boot.img" "$OUT/boot-sm7150-davinci-visionox.img"
-          cp "$RUNNER_TEMP/assets/uboot-visionox.img" "$OUT/u-boot-sm7150-xiaomi-davinci-visionox.img"
-          cp "$RUNNER_TEMP/assets/uboot-samsung.img" "$OUT/u-boot-sm7150-xiaomi-davinci-samsung.img"
-
+          for panel in visionox samsung; do
+            cp "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img" \
+               "$OUT/u-boot-sm7150-xiaomi-davinci-$panel.img"
+          done
           cat > "$OUT/README.txt" <<EOF
           Ubuntu 26.04 Server — Redmi K20 (sm7150 / davinci)
-          屏幕: 维信诺 (Visionox)
+          内核: sm7150-mainline/linux $KVER (源码编译)
+          U-Boot: sm7150-mainline/u-boot (源码编译, visionox + samsung)
+          rootfs UUID: $ROOT_UUID (与 boot.img 的 pmos.conf 一致)
 
-          rootfs UUID: $ROOT_UUID   (与 boot.img 的 pmos.conf 一致)
-
-          刷机 (fastboot):
+          刷机 (fastboot, U-Boot 默认 USB device 模式):
             fastboot erase dtbo
             fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
             fastboot flash cache boot-sm7150-davinci-visionox.img
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
-
-          屏幕说明: 默认维信诺 (visionox)；若你的机器是三星屏，把第 1 行的
-                    u-boot-sm7150-xiaomi-davinci-visionox.img 换成 u-boot-sm7150-xiaomi-davinci-samsung.img
-                    （两个 u-boot 镜像均已随 Release 上传）。U-Boot 默认 USB device (gadget) 模式。
-
-          默认用户: $USER_NAME  密码见仓库 secret ROOTFS_PASSWORD（未设置时为 1234）
-          WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 已设为开机自启
+          三星屏: 把第 2 行换成 u-boot-sm7150-xiaomi-davinci-samsung.img
+          默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
+          WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
           EOF
-
           ls -lh "$OUT"
-          echo "UUID=$ROOT_UUID" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload release
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.RELEASE_TAG }}
-          name: Ubuntu 26.04 Server — Redmi K20 (维信诺)
+          name: Ubuntu 26.04 Server — Redmi K20 (源码编译)
           artifacts: ${{ github.workspace }}/output/*
           allowUpdates: true
           removeArtifacts: true
@@ -417,16 +442,17 @@ jobs:
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            Ubuntu 26.04 (resolute) ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏幕。
+            Ubuntu 26.04 (resolute) ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。
+            内核与 U-Boot 均从主线源码在本 workflow 内编译。
 
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |
-            | 内核 | `${{ inputs.kernel_release }}` (v${{ env.KVER }}) |
-            | U-Boot | `${{ inputs.uboot_release }}` (visionox) |
+            | 内核源码 | `sm7150-mainline/linux` `${{ inputs.kernel_ref }}` (v${{ env.KVER }}) |
+            | U-Boot 源码 | `sm7150-mainline/u-boot` `${{ inputs.uboot_ref }}` |
             | 构建时间 | ${{ env.STAMP }} CST |
 
-            **UUID 已从 boot.img 的 pmos.conf 读取并用于格式化 rootfs，两边严格一致。**
+            **UUID 与 boot.img 的 pmos.conf 严格一致。**
 
             刷机顺序（默认维信诺屏）：
             ```
@@ -436,8 +462,7 @@ jobs:
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
             ```
+            三星屏：把上面第 2 行换成 `u-boot-sm7150-xiaomi-davinci-samsung.img`。
+            两个 U-Boot 镜像均已上传。U-Boot 默认 USB device (gadget) 模式。
 
-            三星屏：把上面第 2 行换成 `fastboot flash boot u-boot-sm7150-xiaomi-davinci-samsung.img`。
-            两个 U-Boot 镜像（visionox / samsung）均已上传。U-Boot 默认 USB device (gadget) 模式。
-
-            已包含主线内核模块/头文件、高通固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
