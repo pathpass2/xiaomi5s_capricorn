@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       kernel_release:
-        description: "K20 kernel release tag (pathpass2/linux)"
+        description: "Kernel binary release tag (pathpass2/linux). Source: sm7150-mainline/linux v6.18.0, which publishes source only."
         required: true
-        default: "redmik20-sm7150-v7.1.0"
+        default: "redmik20_visionox_v6.18.0"
       kernel_version:
         description: "Kernel version string in release assets (trailing '+' and alphabetic suffixes are stripped automatically)"
         required: true
-        default: "7.1.0"
+        default: "6.18.0"
       uboot_release:
         description: "U-Boot release tag (sm7150-mainline/u-boot)"
         required: true
@@ -77,6 +77,8 @@ jobs:
           echo "::notice::kernel_version = $KVER_RAW -> $KVER"
           A="$RUNNER_TEMP/assets"
           mkdir -p "$A" && cd "$A"
+          # sm7150-mainline/linux (v6.18.0) 只发源码，编译产物（boot.img/pmos.conf/modules/firmware）
+          # 取自 pathpass2/linux 同版本 release
           BASE="https://github.com/pathpass2/linux/releases/download/${KERNEL_RELEASE}"
           curl -fL --retry 3 -o boot.img "$BASE/redmik20_sm7150_${KVER}_boot.img"
           curl -fL --retry 3 -o modules.tar.gz "$BASE/${KVER}-modules.tar.gz"
