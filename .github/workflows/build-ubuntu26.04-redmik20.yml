@@ -76,8 +76,10 @@ jobs:
           curl -fL --retry 3 -o modules.tar.gz "$BASE/${KVER}-modules.tar.gz"
           curl -fL --retry 3 -o headers.tar.gz "$BASE/linux-headers-${KVER}.tar.gz"
           curl -fL --retry 3 -o kernel-firmware.tar.gz "$BASE/redmik20_sm7150_firmware.tar.gz"
-          curl -fL --retry 3 -o uboot.img \
+          curl -fL --retry 3 -o uboot-visionox.img \
             "https://github.com/sm7150-mainline/u-boot/releases/download/${UBOOT_RELEASE}/u-boot-sm7150-xiaomi-davinci-visionox.img"
+          curl -fL --retry 3 -o uboot-samsung.img \
+            "https://github.com/sm7150-mainline/u-boot/releases/download/${UBOOT_RELEASE}/u-boot-sm7150-xiaomi-davinci-samsung.img"
           curl -fL --retry 3 -o device-firmware.tar.gz \
             "https://codeload.github.com/sm7150-mainline/firmware-xiaomi-davinci/tar.gz/refs/heads/main"
           ls -lh
@@ -368,7 +370,8 @@ jobs:
           mkdir -p "$OUT"
           img2simg root.img "$OUT/ubuntu-26.04-server-sm7150-davinci-rootfs.img"
           cp "$RUNNER_TEMP/assets/boot.img" "$OUT/boot-sm7150-davinci-visionox.img"
-          cp "$RUNNER_TEMP/assets/uboot.img" "$OUT/u-boot-sm7150-xiaomi-davinci-visionox.img"
+          cp "$RUNNER_TEMP/assets/uboot-visionox.img" "$OUT/u-boot-sm7150-xiaomi-davinci-visionox.img"
+          cp "$RUNNER_TEMP/assets/uboot-samsung.img" "$OUT/u-boot-sm7150-xiaomi-davinci-samsung.img"
 
           cat > "$OUT/README.txt" <<EOF
           Ubuntu 26.04 Server — Redmi K20 (sm7150 / davinci)
@@ -377,12 +380,15 @@ jobs:
           rootfs UUID: $ROOT_UUID   (与 boot.img 的 pmos.conf 一致)
 
           刷机 (fastboot):
-            fastboot flashing unlock
             fastboot erase dtbo
             fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
             fastboot flash cache boot-sm7150-davinci-visionox.img
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
+
+          屏幕说明: 默认维信诺 (visionox)；若你的机器是三星屏，把第 1 行的
+                    u-boot-sm7150-xiaomi-davinci-visionox.img 换成 u-boot-sm7150-xiaomi-davinci-samsung.img
+                    （两个 u-boot 镜像均已随 Release 上传）。U-Boot 默认 USB device (gadget) 模式。
 
           默认用户: $USER_NAME  密码见仓库 secret ROOTFS_PASSWORD（未设置时为 1234）
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 已设为开机自启
@@ -414,7 +420,7 @@ jobs:
 
             **UUID 已从 boot.img 的 pmos.conf 读取并用于格式化 rootfs，两边严格一致。**
 
-            刷机顺序：
+            刷机顺序（默认维信诺屏）：
             ```
             fastboot erase dtbo
             fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
@@ -422,5 +428,8 @@ jobs:
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
             ```
+
+            三星屏：把上面第 2 行换成 `fastboot flash boot u-boot-sm7150-xiaomi-davinci-samsung.img`。
+            两个 U-Boot 镜像（visionox / samsung）均已上传。U-Boot 默认 USB device (gadget) 模式。
 
             已包含主线内核模块/头文件、高通固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
