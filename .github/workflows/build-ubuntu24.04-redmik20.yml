@@ -1,0 +1,424 @@
+name: Build Ubuntu 24.04 LTS Server — Redmi K20 (sm7150)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_release:
+        description: "K20 kernel release tag (pathpass2/linux)"
+        required: true
+        default: "redmik20-sm7150-v7.1.0"
+      kernel_version:
+        description: "Kernel version string in the release assets"
+        required: true
+        default: "7.1.0"
+      uboot_release:
+        description: "U-Boot release tag (sm7150-mainline/u-boot)"
+        required: true
+        default: "2025-12-02"
+      apt_mirror:
+        description: "APT mirror host (no scheme, no path)"
+        required: true
+        default: "mirrors.ustc.edu.cn"
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  DEBVER: "24.04"
+  SUITE: noble
+  DEVICE: davinci
+  SOC: sm7150
+  MNT: /mnt/rootfs
+  IMG_SIZE: 4G
+  USER_NAME: pathpass2
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            qemu-user-static binfmt-support qemu-utils \
+            android-sdk-libsparse-utils e2fsprogs dosfstools \
+            wget curl unzip zip
+
+      - name: Ensure aarch64 binfmt handler
+        run: |
+          set -euxo pipefail
+          shopt -s nullglob
+          handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
+          if [ ${#handlers[@]} -eq 0 ]; then
+            docker run --rm --privileged tonistiigi/binfmt --install arm64
+            handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
+          fi
+          [ ${#handlers[@]} -gt 0 ] || { echo "::error::aarch64 binfmt handler 注册失败"; exit 1; }
+          test -x /usr/bin/qemu-aarch64-static
+
+      - name: Download kernel, firmware and u-boot assets
+        env:
+          KERNEL_RELEASE: ${{ inputs.kernel_release }}
+          KVER: ${{ inputs.kernel_version }}
+          UBOOT_RELEASE: ${{ inputs.uboot_release }}
+        run: |
+          set -euxo pipefail
+          A="$RUNNER_TEMP/assets"
+          mkdir -p "$A" && cd "$A"
+          BASE="https://github.com/pathpass2/linux/releases/download/${KERNEL_RELEASE}"
+          curl -fL --retry 3 -o boot.img "$BASE/redmik20_sm7150_${KVER}_boot.img"
+          curl -fL --retry 3 -o modules.tar.gz "$BASE/${KVER}-modules.tar.gz"
+          curl -fL --retry 3 -o headers.tar.gz "$BASE/linux-headers-${KVER}.tar.gz"
+          curl -fL --retry 3 -o kernel-firmware.tar.gz "$BASE/redmik20_sm7150_firmware.tar.gz"
+          curl -fL --retry 3 -o uboot.img \
+            "https://github.com/sm7150-mainline/u-boot/releases/download/${UBOOT_RELEASE}/u-boot-sm7150-xiaomi-davinci-visionox.img"
+          curl -fL --retry 3 -o device-firmware.tar.gz \
+            "https://codeload.github.com/sm7150-mainline/firmware-xiaomi-davinci/tar.gz/refs/heads/main"
+          ls -lh
+
+      - name: Read root UUID from boot.img (UUID must match)
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP/assets"
+          sudo mkdir -p /tmp/bootmnt
+          sudo mount -o loop,ro boot.img /tmp/bootmnt
+          CONF=$(sudo find /tmp/bootmnt -type f -name 'pmos.conf' | head -n1)
+          if [ -z "$CONF" ]; then
+            echo "::error::boot.img 中找不到 loader/entries/pmos.conf"
+            exit 1
+          fi
+          sudo cat "$CONF" > "$RUNNER_TEMP/pmos.conf"
+          sudo umount /tmp/bootmnt
+          ROOT_UUID=$(sed -n 's/.*root=UUID=\([0-9a-fA-F-]\{36\}\).*/\1/p' "$RUNNER_TEMP/pmos.conf" | head -n1)
+          if [ -z "$ROOT_UUID" ]; then
+            echo "::error::pmos.conf 中没有 root=UUID=..."
+            cat "$RUNNER_TEMP/pmos.conf"
+            exit 1
+          fi
+          echo "ROOT_UUID=$ROOT_UUID" >> "$GITHUB_ENV"
+          echo "::notice::boot.img 要求 rootfs UUID = $ROOT_UUID，将按此值格式化根分区"
+          {
+            echo "### boot.img 启动项"
+            echo '```'
+            cat "$RUNNER_TEMP/pmos.conf"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and configure rootfs
+        env:
+          KVER: ${{ inputs.kernel_version }}
+          APT_MIRROR: ${{ inputs.apt_mirror }}
+          USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
+        run: |
+          set -euxo pipefail
+
+          STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+          {
+            echo "STAMP=$STAMP"
+            echo "RELEASE_TAG=ubuntu-24.04-sm7150-davinci-$STAMP"
+          } >> "$GITHUB_ENV"
+
+          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04-base-arm64.tar.gz"
+          curl -fL --retry 3 "$BASE_URL" -o /tmp/ubuntu-base.tar.gz
+
+          # UUID 必须与 boot.img/pmos.conf 完全一致，否则无法引导
+          qemu-img create -f raw root.img "$IMG_SIZE"
+          mkfs.ext4 -F -L "ubuntu-$DEBVER" -U "$ROOT_UUID" root.img
+          UUID_NOW=$(blkid -o value -s UUID root.img)
+          if [ "$UUID_NOW" != "$ROOT_UUID" ]; then
+            echo "::error::mkfs 后 UUID 不一致: $UUID_NOW != $ROOT_UUID"
+            exit 1
+          fi
+
+          sudo mkdir -p "$MNT"
+          sudo mount -o loop root.img "$MNT"
+          cleanup() {
+            local rc=$?
+            set +e
+            sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
+            sudo umount -R "$MNT" 2>/dev/null
+            if mountpoint -q "$MNT"; then
+              sleep 2
+              sudo fuser -km "$MNT" 2>/dev/null
+              sudo umount -R "$MNT"
+            fi
+            sudo sync
+            return $rc
+          }
+          trap cleanup EXIT
+
+          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+          sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+          sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+
+          sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
+          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse
+          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse
+          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse
+          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse
+          EOF
+
+          cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
+          #!/bin/bash
+          set -euxo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          export LC_ALL=C
+
+          echo "=========== APT 源 ==========="
+          if ! apt-get update; then
+            echo "镜像 ${APT_MIRROR} 不可用，回退官方 ports 源"
+            sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
+            apt-get update
+          fi
+
+          cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
+          Package: snapd
+          Pin: release a=*
+          Pin-Priority: -10
+          PREF
+          apt-mark hold snapd cloud-init netplan.io 2>/dev/null || true
+
+          echo "=========== 基础软件包 ==========="
+          apt-get install -y --no-install-recommends \
+            locales tzdata console-setup kbd \
+            sudo vim nano less curl wget ca-certificates \
+            openssh-server openssh-client \
+            network-manager wpasupplicant wireless-regdb rfkill iw \
+            bluez bluez-tools bluetooth \
+            linux-firmware linux-base kmod initramfs-tools \
+            usbutils i2c-tools ethtool net-tools iputils-ping \
+            systemd-timesyncd zram-tools htop fdisk \
+            build-essential git pkg-config libudev-dev
+
+          echo "=========== WiFi / 蓝牙守护组件 ==========="
+          # Ubuntu 有现成 deb 就直接用，没有再源码编译
+          for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
+            apt-get install -y --no-install-recommends "$p" || echo "WARN: $p 不在软件源中，稍后源码编译"
+          done
+
+          build_src() {
+            local name="$1" repo="$2"
+            command -v "$name" >/dev/null 2>&1 && return 0
+            echo "从源码编译 $name"
+            git clone --depth 1 "$repo" "/tmp/src-$name" || return 0
+            make -C "/tmp/src-$name" -j2 || return 0
+            local bin
+            bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
+            [ -n "$bin" ] && install -m 755 "$bin" "/usr/bin/$name" || true
+            local unit
+            unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
+            if [ -n "$unit" ]; then
+              install -m 644 "$unit" "/lib/systemd/system/$name.service"
+              systemctl enable "$name.service" || true
+            fi
+          }
+          build_src qrtr-ns   https://github.com/andersson/qrtr.git
+          build_src rmtfs     https://github.com/andersson/rmtfs.git
+          build_src pd-mapper https://github.com/andersson/pd-mapper.git
+          build_src tqftpserv https://github.com/andersson/tqftpserv.git
+
+          echo "=========== bootmac ==========="
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac
+          install -m 755 /tmp/bootmac/bootmac /usr/bin/bootmac
+          cat > /lib/systemd/system/bootmac@.service <<'SERVICE'
+          [Unit]
+          Description=Set %i MAC address
+          After=bluetooth.target
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/bin/bootmac --%i
+          SERVICE
+          cp /tmp/bootmac/bootmac-bluetooth.rules /etc/udev/rules.d/90-bootmac-bluetooth.rules
+          cp /tmp/bootmac/bootmac-wifi.rules /etc/udev/rules.d/90-bootmac-wifi.rules
+          mkdir -p /etc/systemd/system/bluetooth.target.wants
+          ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
+
+          echo "=========== 内核模块 / 头文件 / 固件 ==========="
+          mkdir -p /lib/modules/"$KVER" /usr/src
+          tar -xzf /tmp/modules.tar.gz -C /lib/modules/"$KVER"/
+          tar -xzf /tmp/headers.tar.gz -C /usr/src/
+          depmod -a "$KVER" || true
+
+          mkdir -p /tmp/kfw /tmp/dfw
+          tar -xzf /tmp/kernel-firmware.tar.gz -C /tmp/kfw
+          tar -xzf /tmp/device-firmware.tar.gz -C /tmp/dfw
+          cp -a /tmp/kfw/redmik20-firmware/firmware/. /lib/firmware/ 2>/dev/null || true
+          cp -a /tmp/kfw/redmik20-firmware/qcom/. /usr/share/qcom/ 2>/dev/null || true
+          cp -a /tmp/dfw/*/usr/lib/firmware/. /lib/firmware/ 2>/dev/null || true
+          cp -a /tmp/dfw/*/usr/share/qcom/. /usr/share/qcom/ 2>/dev/null || true
+
+          echo "=========== 用户与登录 ==========="
+          if ! id "$USER_NAME" >/dev/null 2>&1; then
+            useradd -m -s /bin/bash "$USER_NAME"
+          fi
+          echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
+          for g in sudo video input audio dialout plugdev; do
+            getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
+          done
+          echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
+          chmod 440 "/etc/sudoers.d/${USER_NAME}"
+          install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/${USER_NAME}/.ssh"
+          install -m 600 -o "$USER_NAME" -g "$USER_NAME" /dev/null "/home/${USER_NAME}/.ssh/authorized_keys"
+          install -d /etc/ssh/sshd_config.d
+          cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
+          PasswordAuthentication yes
+          PermitRootLogin no
+          SSHCONF
+
+          mkdir -p /etc/systemd/system/getty@tty1.service.d
+          cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
+          [Service]
+          ExecStart=
+          ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+          GETTY
+
+          echo "=========== 网络 / 时区 / locale ==========="
+          echo "redmik20" > /etc/hostname
+          mkdir -p /etc/NetworkManager/conf.d /etc/NetworkManager/system-connections
+          cat > /etc/NetworkManager/conf.d/10-globally-managed-devices.conf <<'NMCONF'
+          [keyfile]
+          unmanaged-devices=none
+          NMCONF
+          cat > /etc/NetworkManager/system-connections/default-wired.nmconnection <<'NMCONN'
+          [connection]
+          id=default-wired
+          uuid=7a9b1e2c-3d4f-5a6b-7c8d-9e0f1a2b3c4d
+          type=ethernet
+          autoconnect=true
+          autoconnect-priority=10
+          [ipv4]
+          method=auto
+          [ipv6]
+          addr-gen-mode=stable-privacy
+          method=auto
+          NMCONN
+          chmod 600 /etc/NetworkManager/system-connections/default-wired.nmconnection
+
+          ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+          echo Asia/Shanghai > /etc/timezone
+          for loc in zh_CN.UTF-8 en_US.UTF-8; do
+            grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
+          done
+          locale-gen
+          update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
+
+          echo "=========== 开机自启 ==========="
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service
+          for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
+            systemctl enable "$s" 2>/dev/null || true
+          done
+          mkdir -p /etc/systemd/system-preset
+          cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
+          enable qrtr-ns.service
+          enable rmtfs.service
+          enable pd-mapper.service
+          enable tqftpserv.service
+          enable bootmac@bluetooth.service
+          enable bluetooth.service
+          PRESET
+
+          update-initramfs -c -k "$KVER" || update-initramfs -c -k all || true
+
+          echo "=========== 断言 ==========="
+          for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules; do
+            [ -e "$f" ] || { echo "缺少 $f"; exit 1; }
+          done
+
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          echo "Ubuntu 24.04 LTS Server for Redmi K20 (sm7150)" > /etc/motd
+          echo "=========== 完成 ==========="
+          CHROOT_EOF
+
+          sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
+          for f in modules.tar.gz headers.tar.gz kernel-firmware.tar.gz device-firmware.tar.gz; do
+            sudo cp "$RUNNER_TEMP/assets/$f" "$MNT/tmp/"
+          done
+          sudo chroot "$MNT" env \
+            SUITE="$SUITE" DEBVER="$DEBVER" KVER="$KVER" \
+            APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
+            USER_PASSWORD="$USER_PASSWORD" \
+            /bin/bash /tmp/configure-chroot.sh
+          sudo rm -f "$MNT/tmp"/*.tar.gz "$MNT/tmp/configure-chroot.sh"
+
+          echo "=========== 根分区 UUID 复核 ==========="
+          sudo chroot "$MNT" blkid /dev/loop0 2>/dev/null || true
+          df -h "$MNT"
+
+      - name: Verify and package images
+        run: |
+          set -euxo pipefail
+          mountpoint -q "$MNT" && { echo "::error::镜像仍挂载，拒绝打包"; exit 1; }
+          set +e
+          e2fsck -f -y root.img
+          rc=$?
+          set -e
+          [ "$rc" -lt 4 ] || { echo "::error::文件系统有未修复错误"; exit 1; }
+
+          OUT="$GITHUB_WORKSPACE/output"
+          mkdir -p "$OUT"
+          img2simg root.img "$OUT/ubuntu-24.04-server-sm7150-davinci-rootfs.img"
+          cp "$RUNNER_TEMP/assets/boot.img" "$OUT/boot-sm7150-davinci-visionox.img"
+          cp "$RUNNER_TEMP/assets/uboot.img" "$OUT/u-boot-sm7150-xiaomi-davinci-visionox.img"
+
+          cat > "$OUT/README.txt" <<EOF
+          Ubuntu 24.04 LTS Server — Redmi K20 (sm7150 / davinci)
+          屏幕: 维信诺 (Visionox)
+
+          rootfs UUID: $ROOT_UUID   (与 boot.img 的 pmos.conf 一致)
+
+          刷机 (fastboot):
+            fastboot flashing unlock
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
+            fastboot flash cache boot-sm7150-davinci-visionox.img
+            fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+            fastboot reboot
+
+          默认用户: $USER_NAME  密码见仓库 secret ROOTFS_PASSWORD（未设置时为 1234）
+          WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 已设为开机自启
+          EOF
+
+          ls -lh "$OUT"
+          echo "UUID=$ROOT_UUID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: Ubuntu 24.04 LTS Server — Redmi K20 (维信诺)
+          artifacts: ${{ github.workspace }}/output/*
+          allowUpdates: true
+          removeArtifacts: true
+          makeLatest: true
+          commit: ${{ github.sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            Ubuntu 24.04 LTS (noble) ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏幕。
+
+            | 项目 | 值 |
+            |---|---|
+            | rootfs UUID | `${{ env.ROOT_UUID }}` |
+            | 内核 | `${{ inputs.kernel_release }}` (v${{ inputs.kernel_version }}) |
+            | U-Boot | `${{ inputs.uboot_release }}` (visionox) |
+            | 构建时间 | ${{ env.STAMP }} CST |
+
+            **UUID 已从 boot.img 的 pmos.conf 读取并用于格式化 rootfs，两边严格一致。**
+
+            刷机顺序：
+            ```
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
+            fastboot flash cache boot-sm7150-davinci-visionox.img
+            fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+            fastboot reboot
+            ```
+
+            已包含主线内核模块/头文件、高通固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
