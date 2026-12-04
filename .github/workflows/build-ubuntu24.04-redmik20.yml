@@ -4,13 +4,27 @@ on:
   workflow_dispatch:
     inputs:
       kernel_ref:
-        description: "Mainline kernel ref (sm7150-mainline/linux). v7.1_rc3 = 最新预发布候选版；v6.18.0 = 最新正式版（已实测可引导）"
+        description: "Linux kernel version (sm7150-mainline/linux)"
+        type: choice
         required: true
         default: "v7.1_rc3"
+        options:
+          - "v7.1_rc3"       # 最新（预发布候选版）
+          - "v6.18.0"        # 最新正式版，已实测可引导（兜底推荐）
+          - "v6.17.0_rc7"
+          - "v6.16.0_rc3"
+          - "v6.15.0_rc2"
+          - "v6.14.0"
+          - "v6.13.7"
+          - "latest"         # 自动解析仓库最新 tag（含 RC 预发布）
       uboot_ref:
-        description: "U-Boot ref (sm7150-mainline/u-boot)"
+        description: "U-Boot version (sm7150-mainline/u-boot)"
+        type: choice
         required: true
         default: "tauchgang"
+        options:
+          - "tauchgang"      # 开发分支，最新（推荐）
+          - "2025-12-02"     # 最近一次 release tag
       apt_mirror:
         description: "APT mirror host (no scheme, no path)"
         required: true
@@ -70,9 +84,21 @@ jobs:
           CFLAGS=-Wstringop-overflow=0 make mkbootimg
           echo "$RUNNER_TEMP/mkbootimg" >> "$GITHUB_PATH"
 
+      - name: Resolve kernel ref
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.kernel_ref }}" != "latest" ]; then
+            echo "KERNEL_REF=${{ inputs.kernel_ref }}" >> "$GITHUB_ENV"
+            echo "::notice::kernel_ref = ${{ inputs.kernel_ref }}"
+            exit 0
+          fi
+          RESOLVED=$(git ls-remote --tags --refs https://github.com/sm7150-mainline/linux.git \
+            | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
+          test -n "$RESOLVED"
+          echo "KERNEL_REF=$RESOLVED" >> "$GITHUB_ENV"
+          echo "::notice::kernel_ref = latest -> $RESOLVED"
+
       - name: Clone mainline kernel source
-        env:
-          KERNEL_REF: ${{ inputs.kernel_ref }}
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP"
@@ -448,7 +474,7 @@ jobs:
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |
-            | 内核源码 | `sm7150-mainline/linux` `${{ inputs.kernel_ref }}` (v${{ env.KVER }}) |
+            | 内核源码 | `sm7150-mainline/linux` `${{ env.KERNEL_REF }}` (v${{ env.KVER }}) |
             | U-Boot 源码 | `sm7150-mainline/u-boot` `${{ inputs.uboot_ref }}` |
             | 构建时间 | ${{ env.STAMP }} CST |
 
