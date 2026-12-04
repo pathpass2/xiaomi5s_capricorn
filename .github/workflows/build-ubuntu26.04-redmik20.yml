@@ -8,7 +8,7 @@ on:
         required: true
         default: "redmik20-sm7150-v7.1.0"
       kernel_version:
-        description: "Kernel version string in the release assets"
+        description: "Kernel version string in release assets (trailing '+' and alphabetic suffixes are stripped automatically)"
         required: true
         default: "7.1.0"
       uboot_release:
@@ -65,10 +65,16 @@ jobs:
       - name: Download kernel, firmware and u-boot assets
         env:
           KERNEL_RELEASE: ${{ inputs.kernel_release }}
-          KVER: ${{ inputs.kernel_version }}
+          KVER_RAW: ${{ inputs.kernel_version }}
           UBOOT_RELEASE: ${{ inputs.uboot_release }}
         run: |
           set -euxo pipefail
+          # 规范化内核版本：去掉 '+' 及其后内容（5.15.0+ -> 5.15.0），
+          # 去掉带字母的长后缀/git hash（5.15.0-abc123def -> 5.15.0），保留纯数字 ABI 后缀（5.15.0-191）
+          KVER="${KVER_RAW%%+*}"
+          KVER=$(printf '%s' "$KVER" | sed -E 's/-[0-9]*[[:alpha:]][[:alnum:]._-]*$//')
+          echo "KVER=$KVER" >> "$GITHUB_ENV"
+          echo "::notice::kernel_version = $KVER_RAW -> $KVER"
           A="$RUNNER_TEMP/assets"
           mkdir -p "$A" && cd "$A"
           BASE="https://github.com/pathpass2/linux/releases/download/${KERNEL_RELEASE}"
@@ -114,7 +120,7 @@ jobs:
 
       - name: Build and configure rootfs
         env:
-          KVER: ${{ inputs.kernel_version }}
+          KVER: ${{ env.KVER }}
           APT_MIRROR: ${{ inputs.apt_mirror }}
           USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
         run: |
@@ -414,7 +420,7 @@ jobs:
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |
-            | 内核 | `${{ inputs.kernel_release }}` (v${{ inputs.kernel_version }}) |
+            | 内核 | `${{ inputs.kernel_release }}` (v${{ env.KVER }}) |
             | U-Boot | `${{ inputs.uboot_release }}` (visionox) |
             | 构建时间 | ${{ env.STAMP }} CST |
 
