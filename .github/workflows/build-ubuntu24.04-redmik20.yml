@@ -116,8 +116,11 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
-          # 主线提供 config fragment，直接作为 defconfig 使用
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150.config
+          # 主线 sm7150.config 是 fragment（缺 CONFIG_ARCH_QCOM=y），不能当完整 defconfig；
+          # 正确做法：先 make defconfig（含 ARCH_QCOM=y，davinci dtb 才会编译），再 merge 两个 fragment
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" defconfig
+          ARCH=arm64 scripts/kconfig/merge_config.sh -m .config \
+            arch/arm64/configs/sm7150.config arch/arm64/configs/efi.config
           # 打开 EFI 相关选项（u-boot 通过 EFI stub 引导 linux.efi）
           ./scripts/config --set-val CONFIG_EFI y
           ./scripts/config --set-val CONFIG_EFI_STUB y
