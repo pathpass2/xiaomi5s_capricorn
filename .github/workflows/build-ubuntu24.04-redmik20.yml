@@ -129,6 +129,8 @@ jobs:
           ./scripts/config --set-val CONFIG_FB_EFI n
           # 清空 LOCALVERSION，保证版本号干净（6.18.0 而非 6.18.0-sm7150）
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
+          # 关闭自动 SCM 后缀，否则 dirty 工作树会追加 '+'（如 7.1.0-rc3+）
+          ./scripts/config --set-val CONFIG_LOCALVERSION_AUTO n
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image vmlinuz.efi dtbs modules
@@ -280,6 +282,15 @@ jobs:
             build-essential git pkg-config libudev-dev
 
           echo "=========== WiFi / 蓝牙守护组件 ==========="
+          # pd-mapper 源码编译需要 libqrtr.h：优先 apt，缺失则从 andersson/qrtr 源码安装
+          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends libqrtr-dev >/dev/null 2>&1 || true
+          fi
+          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
+            git clone --depth 1 https://github.com/andersson/qrtr.git /tmp/qrtr-dev || true
+            make -C /tmp/qrtr-dev >/dev/null 2>&1 && make -C /tmp/qrtr-dev install >/dev/null 2>&1 || true
+            ldconfig || true
+          fi
           for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
             apt-get install -y --no-install-recommends "$p" || echo "WARN: $p not in repo"
           done
@@ -377,6 +388,7 @@ jobs:
           for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
+          mkdir -p /etc/systemd/system-preset
           cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
           enable qrtr-ns.service
           enable rmtfs.service
