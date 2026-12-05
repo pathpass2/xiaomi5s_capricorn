@@ -76,12 +76,17 @@ jobs:
           test -x /usr/bin/qemu-aarch64-static
 
       - name: Build mkbootimg (osm0sis fork)
+        env:
+          # mkbootimg 是 host 工具，必须清空 job 级 CROSS_COMPILE，
+          # 否则 Makefile 的 $(CROSS_COMPILE)$(CC) 会用 aarch64 交叉编译器编译本机程序
+          CROSS_COMPILE: ""
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP"
           git clone --depth 1 https://github.com/osm0sis/mkbootimg.git
           cd mkbootimg
-          CFLAGS=-Wstringop-overflow=0 make mkbootimg
+          CFLAGS="-Wstringop-overflow=0" make CC=gcc CROSS_COMPILE= mkbootimg
+          test -x mkbootimg
           echo "$RUNNER_TEMP/mkbootimg" >> "$GITHUB_PATH"
 
       - name: Resolve kernel ref
