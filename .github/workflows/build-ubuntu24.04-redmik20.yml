@@ -258,8 +258,14 @@ jobs:
             sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
             apt-get update
           fi
-          # 不 pin / hold 任何包：snapd、cloud-init、netplan.io 均不在此处干预。
-          # network-manager 依赖 netplan.io (>= 1.2~)，hold 会破坏依赖链。
+          # 阻止 snapd 被安装（pin 不影响 netplan.io）
+          cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
+          Package: snapd
+          Pin: release a=*
+          Pin-Priority: -10
+          PREF
+          # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)，
+          # 钉住 netplan 会破坏 network-manager 的整条依赖链。
 
           echo "=========== 基础软件包 ==========="
           apt-get install -y --no-install-recommends \
@@ -341,25 +347,23 @@ jobs:
 
           echo "=========== 网络 / 时区 ==========="
           echo "redmik20" > /etc/hostname
-          mkdir -p /etc/NetworkManager/conf.d /etc/NetworkManager/system-connections
-          cat > /etc/NetworkManager/conf.d/10-globally-managed-devices.conf <<'NMCONF'
-          [keyfile]
-          unmanaged-devices=none
-          NMCONF
-          cat > /etc/NetworkManager/system-connections/default-wired.nmconnection <<'NMCONN'
-          [connection]
-          id=default-wired
-          uuid=7a9b1e2c-3d4f-5a6b-7c8d-9e0f1a2b3c4d
-          type=ethernet
-          autoconnect=true
-          autoconnect-priority=10
-          [ipv4]
-          method=auto
-          [ipv6]
-          addr-gen-mode=stable-privacy
-          method=auto
-          NMCONN
-          chmod 600 /etc/NetworkManager/system-connections/default-wired.nmconnection
+          # 用 netplan 配置网络（Ubuntu Server 标准），renderer=NetworkManager，
+          # 因此 netplan 与 nmcli 都可用；不再手写 keyfile
+          mkdir -p /etc/netplan
+          cat > /etc/netplan/00-ethernet.yaml <<'NP'
+          network:
+            version: 2
+            renderer: NetworkManager
+            ethernets:
+              wired:
+                match:
+                  name:
+                    - "eth*"
+                    - "en*"
+                dhcp4: true
+                dhcp6: true
+          NP
+          chmod 600 /etc/netplan/00-ethernet.yaml
           ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
           echo Asia/Shanghai > /etc/timezone
           for loc in zh_CN.UTF-8 en_US.UTF-8; do
@@ -386,10 +390,24 @@ jobs:
           sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
           update-initramfs -c -k "$KVER"
 
+          echo "=========== 清除 snap / cloud-init ==========="
+          apt-get purge -y snapd cloud-init 2>/dev/null || true
+          rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
+          rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
+
           echo "=========== 断言 ==========="
           for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
+          # 确保没有 snapd / cloud-init / snap
+          for p in snapd cloud-init; do
+            if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
+              echo "::error::$p is still installed"; exit 1
+            fi
+          done
+          if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
+            echo "::error::snap is still present"; exit 1
+          fi
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
           echo "Ubuntu 24.04 LTS Server for Redmi K20 (sm7150)" > /etc/motd
