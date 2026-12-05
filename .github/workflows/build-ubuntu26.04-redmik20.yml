@@ -237,6 +237,9 @@ jobs:
           sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
           for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
 
+          # 删除 ubuntu-base 自带的 deb822 源（指向 archive.ubuntu.com），
+          # 否则与下面的 ubuntu-ports 源混用，resolute 开发版两源版本不同步会导致依赖错配
+          sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
           sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
           deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse
           deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse
@@ -260,7 +263,9 @@ jobs:
           Pin: release a=*
           Pin-Priority: -10
           PREF
-          apt-mark hold snapd cloud-init netplan.io 2>/dev/null || true
+          # 不要 hold netplan.io：network-manager 依赖 netplan.io (>= 1.2~)，
+          # hold 住会导致 network-manager 及其依赖链全部装不上
+          apt-mark hold snapd cloud-init 2>/dev/null || true
 
           echo "=========== 基础软件包 ==========="
           apt-get install -y --no-install-recommends \
