@@ -258,14 +258,8 @@ jobs:
             sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
             apt-get update
           fi
-          cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
-          Package: snapd
-          Pin: release a=*
-          Pin-Priority: -10
-          PREF
-          # 不要 hold netplan.io：network-manager 依赖 netplan.io (>= 1.2~)，
-          # hold 住会导致 network-manager 及其依赖链全部装不上
-          apt-mark hold snapd cloud-init 2>/dev/null || true
+          # 不 pin / hold 任何包：snapd、cloud-init、netplan.io 均不在此处干预。
+          # network-manager 依赖 netplan.io (>= 1.2~)，hold 会破坏依赖链。
 
           echo "=========== 基础软件包 ==========="
           apt-get install -y --no-install-recommends \
