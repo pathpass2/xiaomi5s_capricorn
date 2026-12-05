@@ -130,7 +130,9 @@ jobs:
           # 清空 LOCALVERSION，保证版本号干净（6.18.0 而非 6.18.0-sm7150）
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           # 关闭自动 SCM 后缀，否则 dirty 工作树会追加 '+'（如 7.1.0-rc3+）
-          ./scripts/config --set-val CONFIG_LOCALVERSION_AUTO n
+          # 注意：必须用 --disable（写成 "# ... is not set"），不能用 --set-val n，
+          # 因为 bool 的 "=n" 会被 make olddefconfig 按 Kconfig 默认值 y 重新启用
+          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image vmlinuz.efi dtbs modules
@@ -268,6 +270,9 @@ jobs:
           PREF
           # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)，
           # 钉住 netplan 会破坏 network-manager 的整条依赖链。
+          # 预建 kvm 组，避免 systemd-tmpfiles 处理 static-nodes-permissions.conf 时
+          # 报 "Failed to resolve group 'kvm': Unknown group"
+          getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
 
           echo "=========== 基础软件包 ==========="
           apt-get install -y --no-install-recommends \
@@ -469,7 +474,27 @@ jobs:
           set +e; e2fsck -f -y root.img; rc=$?; set -e
           [ "$rc" -lt 4 ] || { echo "::error::fs errors"; exit 1; }
           OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
-          img2simg root.img "$OUT/ubuntu-26.04-server-sm7150-davinci-rootfs.img"
+
+          # GitHub Release 单文件上限 2GiB（2147483648 字节，必须严格小于）
+          # 先生成 sparse 镜像；若超限则 gzip 压缩后再上传
+          GH_LIMIT=2147483648
+          ROOTFS_RAW="$OUT/ubuntu-26.04-server-sm7150-davinci-rootfs.img"
+          img2simg root.img "$ROOTFS_RAW"
+          ROOTFS_FILE="$(basename "$ROOTFS_RAW")"
+          RAW_SIZE=$(stat -c %s "$ROOTFS_RAW")
+          if [ "$RAW_SIZE" -lt "$GH_LIMIT" ]; then
+            echo "::notice::rootfs ${RAW_SIZE} bytes < 2GiB, upload as-is"
+          else
+            echo "::notice::rootfs ${RAW_SIZE} bytes >= 2GiB, gzip compressing"
+            gzip -1 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz"
+            rm -f "$ROOTFS_RAW"
+            ROOTFS_FILE="${ROOTFS_FILE}.gz"
+            ZIP_SIZE=$(stat -c %s "${ROOTFS_RAW}.gz")
+            echo "::notice::compressed rootfs ${ZIP_SIZE} bytes"
+            [ "$ZIP_SIZE" -lt "$GH_LIMIT" ] || { echo "::error::compressed rootfs still >= 2GiB"; exit 1; }
+          fi
+          echo "ROOTFS_FILE=$ROOTFS_FILE" >> "$GITHUB_ENV"
+
           cp "$RUNNER_TEMP/assets/boot.img" "$OUT/boot-sm7150-davinci-visionox.img"
           for panel in visionox samsung; do
             cp "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img" \
@@ -488,6 +513,7 @@ jobs:
             fastboot flash userdata ubuntu-26.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
           三星屏: 把第 2 行换成 u-boot-sm7150-xiaomi-davinci-samsung.img
+          如果下载到的 rootfs 是 .gz 文件, 先执行 gzip -d 解压为同名 .img 再刷入
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
           EOF
@@ -527,5 +553,7 @@ jobs:
             ```
             三星屏：把上面第 2 行换成 `u-boot-sm7150-xiaomi-davinci-samsung.img`。
             两个 U-Boot 镜像均已上传。U-Boot 默认 USB device (gadget) 模式。
+            若 rootfs 资产为 `.gz`（镜像超过 GitHub 2GiB 上限时自动压缩），下载后先 `gzip -d` 解压为同名 `.img` 再刷入。
+            实际上传的 rootfs 资产：${{ env.ROOTFS_FILE }}
 
             已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
