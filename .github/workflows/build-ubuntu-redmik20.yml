@@ -3,6 +3,15 @@ name: Build Ubuntu Server — Redmi K20 (sm7150 / davinci) [full source build]
 on:
   workflow_dispatch:
     inputs:
+      rootfs_versions:
+        description: "Rootfs Ubuntu versions to build"
+        type: choice
+        required: true
+        default: "24.04+26.04"
+        options:
+          - "24.04+26.04"   # 两个都构建（默认，同 release）
+          - "24.04"         # 只构建 24.04
+          - "26.04"         # 只构建 26.04
       kernel_ref:
         description: "Linux kernel version (sm7150-mainline/linux)"
         type: choice
@@ -216,8 +225,15 @@ jobs:
           }
           trap cleanup EXIT
 
-          # 同一内核/U-Boot 编一次，两个 Ubuntu 版本各构建一个 rootfs
-          for VER in 24.04 26.04; do
+          # rootfs 版本可选：24.04 / 26.04 / 两个都构建
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+            *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
+          esac
+          # 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs
+          for VER in $VERS; do
             case "$VER" in
               24.04) SUITE=noble ;;
               26.04) SUITE=resolute ;;
@@ -515,9 +531,9 @@ jobs:
             fastboot flash userdata <选一个 rootfs 镜像, 见下>
             fastboot reboot
           三星屏: 把第 2 行换成 u-boot-sm7150-xiaomi-davinci-samsung.img
-          rootfs 二选一:
-            ubuntu-24.04-server-sm7150-davinci-rootfs.img   (noble)
-            ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)
+            rootfs（按构建所选版本）:
+              ubuntu-24.04-server-sm7150-davinci-rootfs.img   (noble)
+              ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)
           (.xz/.gz 后缀的先解压再刷入)
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
@@ -536,7 +552,7 @@ jobs:
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译，**一次构建同时产出 24.04 (noble) 与 26.04 (resolute) 两个 rootfs，共用同一套 boot/U-Boot**。
+            Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
 
             | 项目 | 值 |
             |---|---|
