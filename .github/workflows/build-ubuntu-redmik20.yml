@@ -116,7 +116,9 @@ jobs:
           git clone --depth 1 --branch "$KERNEL_REF" https://github.com/sm7150-mainline/linux.git kernel
           cd kernel
           echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
-          echo "KVER=$(make kernelversion)" >> "$GITHUB_ENV"
+          # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
+          # 否则多行输出写进 GITHUB_ENV 会报 Invalid format
+          echo "KVER=$(make kernelversion 2>/dev/null)" >> "$GITHUB_ENV"
 
       - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
         run: |
