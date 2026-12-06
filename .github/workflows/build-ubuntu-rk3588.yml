@@ -144,11 +144,13 @@ jobs:
           test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image missing, rebuilding"; \
             make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" Image; }
           test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image still missing"; exit 1; }
+          # 注意：U-Boot 2021.04+ 的 mkimage 禁止节点名含 '@'（libfdt 当单元地址处理），
+          # 只有单个节点时直接去掉 @N 后缀（上游 commit e607ff6 的修复方式）
           cat > "$RUNNER_TEMP/boot.its" <<ITS
           /dts-v1/;
           / {
               images {
-                  kernel@1 {
+                  kernel {
                       description = "Linux kernel";
                       data = /incbin/("$KERNEL_SRC/arch/arm64/boot/Image");
                       type = "kernel";
@@ -158,7 +160,7 @@ jobs:
                       load = <0x00080000>;
                       entry = <0x00080000>;
                   };
-                  fdt@1 {
+                  fdt {
                       description = "device tree";
                       data = /incbin/("$KERNEL_SRC/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb");
                       type = "flat_dt";
@@ -169,11 +171,11 @@ jobs:
                   };
               };
               configurations {
-                  default = "conf@1";
-                  conf@1 {
+                  default = "conf";
+                  conf {
                       description = "kernel + dtb";
-                      kernel = "kernel@1";
-                      fdt = "fdt@1";
+                      kernel = "kernel";
+                      fdt = "fdt";
                   };
               };
           };
