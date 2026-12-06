@@ -443,7 +443,7 @@ jobs:
 
             # 删除 ubuntu-base 自带的 deb822 源，避免与 ubuntu-ports 源混用导致依赖错配
             sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
-            printf '%s\n\' \
+            printf '%s\n' \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \

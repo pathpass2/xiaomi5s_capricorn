@@ -452,7 +452,7 @@ jobs:
             for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
 
             sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
-            printf '%s\n\' \
+            printf '%s\n' \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \
