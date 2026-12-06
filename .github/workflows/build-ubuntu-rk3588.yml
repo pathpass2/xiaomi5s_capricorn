@@ -3,6 +3,15 @@ name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [full source build]
 on:
   workflow_dispatch:
     inputs:
+      rootfs_versions:
+        description: "Rootfs Ubuntu versions to build"
+        type: choice
+        required: true
+        default: "24.04+26.04"
+        options:
+          - "24.04+26.04"   # 两个都构建（默认，同 release）
+          - "24.04"         # 只构建 24.04
+          - "26.04"         # 只构建 26.04
       kernel_ref:
         description: "Linux kernel source ref (pathpass2/linux)"
         type: choice
@@ -178,8 +187,15 @@ jobs:
           }
           trap cleanup EXIT
 
-          # 同一内核/U-Boot 编一次，两个 Ubuntu 版本各构建一个 rootfs
-          for VER in 24.04 26.04; do
+          # rootfs 版本可选：24.04 / 26.04 / 两个都构建
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+            *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
+          esac
+          # 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs
+          for VER in $VERS; do
             case "$VER" in
               24.04) SUITE=noble ;;
               26.04) SUITE=resolute ;;
@@ -454,7 +470,7 @@ jobs:
             2. u-boot.itb → uboot 分区 (U-Boot proper)
             3. boot.img → boot 分区 (内核 + resource + dtb)
             4. rootfs 二选一 → rootfs/userdata 分区 (若是 .xz/.gz 先解压)
-          rootfs 二选一:
+          rootfs（按构建所选版本）:
             ubuntu-24.04-server-rk3588-evb4-rootfs.img   (noble)
             ubuntu-26.04-server-rk3588-evb4-rootfs.img   (resolute)
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
@@ -476,7 +492,7 @@ jobs:
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            Ubuntu ARM64 Server for **RK3588 EVB4-LP4-V10**，内核与 U-Boot 从主线源码在本 workflow 内编译，**一次构建同时产出 24.04 (noble) 与 26.04 (resolute) 两个 rootfs，共用同一套 boot/U-Boot**。
+            Ubuntu ARM64 Server for **RK3588 EVB4-LP4-V10**，内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
 
             | 项目 | 值 |
             |---|---|
