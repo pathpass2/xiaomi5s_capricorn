@@ -16,10 +16,10 @@ on:
         description: "Linux kernel source ref (pathpass2/linux)"
         type: choice
         required: true
-        default: "tspi_ap6255_v6.16.0"
+        default: "master"
         options:
-          - "tspi_ap6255_v6.16.0"   # 泰山派 tspi 6.16（含 scripts/mkimg + firmware，默认）
-          - "master"                # 主线最新
+          - "master"                # 主线最新（默认）
+          - "tspi_ap6255_v6.16.0"   # 泰山派 tspi 6.16
           - "latest"                # 自动解析仓库最新 tag
       uboot_ref:
         description: "U-Boot source ref (pathpass2/u-boot)"
@@ -63,7 +63,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
-            liblz4-tools \
+            liblz4-tool \
             qemu-user-static binfmt-support qemu-utils debootstrap \
             android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
             wget curl unzip zip git rsync
