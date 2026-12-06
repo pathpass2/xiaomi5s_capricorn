@@ -476,7 +476,7 @@ jobs:
           OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
 
           # GitHub Release 单文件上限 2GiB（2147483648 字节，必须严格小于）
-          # 先生成 sparse 镜像；若超限则 gzip 压缩后再上传
+          # 先生成 sparse 镜像；若超限则逐级压缩（xz -9 优先，gzip -9 兜底）直到 < 2GiB
           GH_LIMIT=2147483648
           ROOTFS_RAW="$OUT/ubuntu-24.04-server-sm7150-davinci-rootfs.img"
           img2simg root.img "$ROOTFS_RAW"
@@ -485,13 +485,21 @@ jobs:
           if [ "$RAW_SIZE" -lt "$GH_LIMIT" ]; then
             echo "::notice::rootfs ${RAW_SIZE} bytes < 2GiB, upload as-is"
           else
-            echo "::notice::rootfs ${RAW_SIZE} bytes >= 2GiB, gzip compressing"
-            gzip -1 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz"
+            echo "::notice::rootfs ${RAW_SIZE} bytes >= 2GiB, compressing"
+            COMP=""
+            # 首选 xz -9（压缩率最高），失败或仍超限则退回 gzip -9
+            if command -v xz >/dev/null 2>&1; then
+              xz -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.xz" && \
+                [ "$(stat -c %s "${ROOTFS_RAW}.xz")" -lt "$GH_LIMIT" ] && COMP="${ROOTFS_RAW}.xz"
+            fi
+            if [ -z "$COMP" ]; then
+              gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
+                [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt "$GH_LIMIT" ] && COMP="${ROOTFS_RAW}.gz"
+            fi
+            [ -n "$COMP" ] || { echo "::error::compressed rootfs still >= 2GiB"; exit 1; }
             rm -f "$ROOTFS_RAW"
-            ROOTFS_FILE="${ROOTFS_FILE}.gz"
-            ZIP_SIZE=$(stat -c %s "${ROOTFS_RAW}.gz")
-            echo "::notice::compressed rootfs ${ZIP_SIZE} bytes"
-            [ "$ZIP_SIZE" -lt "$GH_LIMIT" ] || { echo "::error::compressed rootfs still >= 2GiB"; exit 1; }
+            ROOTFS_FILE="$(basename "$COMP")"
+            echo "::notice::uploading compressed rootfs $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
           fi
           echo "ROOTFS_FILE=$ROOTFS_FILE" >> "$GITHUB_ENV"
 
@@ -513,7 +521,7 @@ jobs:
             fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
           三星屏: 把第 2 行换成 u-boot-sm7150-xiaomi-davinci-samsung.img
-          如果下载到的 rootfs 是 .gz 文件, 先执行 gzip -d 解压为同名 .img 再刷入
+          如果下载到的 rootfs 是压缩包（.gz 或 .xz）, 先解压（gzip -d / xz -d）为同名 .img 再刷入
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
           EOF
@@ -553,7 +561,7 @@ jobs:
             ```
             三星屏：把上面第 2 行换成 `u-boot-sm7150-xiaomi-davinci-samsung.img`。
             两个 U-Boot 镜像均已上传。U-Boot 默认 USB device (gadget) 模式。
-            若 rootfs 资产为 `.gz`（镜像超过 GitHub 2GiB 上限时自动压缩），下载后先 `gzip -d` 解压为同名 `.img` 再刷入。
+            若 rootfs 资产为压缩包 `.xz` / `.gz`（镜像超过 GitHub 2GiB 上限时自动压缩，xz 优先），下载后先 `xz -d` / `gzip -d` 解压为同名 `.img` 再刷入。
             实际上传的 rootfs 资产：${{ env.ROOTFS_FILE }}
 
             已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
