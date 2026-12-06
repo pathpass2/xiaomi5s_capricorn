@@ -3,14 +3,6 @@ name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [full source build]
 on:
   workflow_dispatch:
     inputs:
-      ubuntu_version:
-        description: "Ubuntu Server version"
-        type: choice
-        required: true
-        default: "24.04"
-        options:
-          - "24.04"   # LTS (noble)
-          - "26.04"   # Server (resolute)
       kernel_ref:
         description: "Linux kernel source ref (pathpass2/linux)"
         type: choice
@@ -74,18 +66,6 @@ jobs:
             docker run --rm --privileged tonistiigi/binfmt --install arm64
           fi
           test -x /usr/bin/qemu-aarch64-static
-
-      - name: Resolve Ubuntu version
-        run: |
-          set -euo pipefail
-          case "${{ inputs.ubuntu_version }}" in
-            24.04) DEBVER_SET=24.04; SUITE_SET=noble ;;
-            26.04) DEBVER_SET=26.04; SUITE_SET=resolute ;;
-            *) echo "::error::unsupported ubuntu_version"; exit 1 ;;
-          esac
-          echo "DEBVER=$DEBVER_SET" >> "$GITHUB_ENV"
-          echo "SUITE=$SUITE_SET" >> "$GITHUB_ENV"
-          echo "::notice::building Ubuntu ${{ inputs.ubuntu_version }} ($SUITE_SET)"
 
       - name: Resolve refs
         run: |
@@ -179,7 +159,7 @@ jobs:
           echo "BOOT_BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "===== boot tree ====="; find "$BUILD" -type f | sort
 
-      - name: Build and configure rootfs
+      - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
         env:
           APT_MIRROR: ${{ inputs.apt_mirror }}
           USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
@@ -187,19 +167,8 @@ jobs:
           set -euxo pipefail
           STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=ubuntu-$DEBVER-rk3588-evb4-$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-rk3588-evb4-$STAMP" >> "$GITHUB_ENV"
 
-          curl -fL --retry 3 \
-            "https://cdimage.ubuntu.com/ubuntu-base/releases/${DEBVER}/release/ubuntu-base-${DEBVER}-base-arm64.tar.gz" \
-            -o /tmp/ubuntu-base.tar.gz
-
-          qemu-img create -f raw root.img "$IMG_SIZE"
-          mkfs.ext4 -F -L "ubuntu-$DEBVER" -U "$ROOT_UUID" root.img
-          UUID_NOW=$(blkid -o value -s UUID root.img)
-          [ "$UUID_NOW" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch $UUID_NOW"; exit 1; }
-
-          sudo mkdir -p "$MNT"
-          sudo mount -o loop root.img "$MNT"
           cleanup() {
             local rc=$?; set +e
             sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
@@ -209,247 +178,270 @@ jobs:
           }
           trap cleanup EXIT
 
-          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
-          sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
-          sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
-          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+          # 同一内核/U-Boot 编一次，两个 Ubuntu 版本各构建一个 rootfs
+          for VER in 24.04 26.04; do
+            case "$VER" in
+              24.04) SUITE=noble ;;
+              26.04) SUITE=resolute ;;
+              *) echo "::error::unsupported version $VER"; exit 1 ;;
+            esac
+            echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
 
-          sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
-          sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
-          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse
-          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse
-          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse
-          deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse
-          EOF
+            curl -fL --retry 3 \
+              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/ubuntu-base-${VER}-base-arm64.tar.gz" \
+              -o /tmp/ubuntu-base.tar.gz
 
-          cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
-          #!/bin/bash
-          set -euxo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          export LC_ALL=C
+            qemu-img create -f raw root.img "$IMG_SIZE"
+            mkfs.ext4 -F -L "ubuntu-$VER" -U "$ROOT_UUID" root.img
+            UUID_NOW=$(blkid -o value -s UUID root.img)
+            [ "$UUID_NOW" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch $UUID_NOW"; exit 1; }
 
-          echo "=========== APT 源 ==========="
-          if ! apt-get update; then
-            sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
-            apt-get update
-          fi
-          # 阻止 snapd 被安装（pin 不影响 netplan.io）
-          cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
-          Package: snapd
-          Pin: release a=*
-          Pin-Priority: -10
-          PREF
-          # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)
-          # 预建 kvm 组，消除 systemd-tmpfiles 警告
-          getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
+            sudo mkdir -p "$MNT"
+            sudo mount -o loop root.img "$MNT"
+            sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+            sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+            sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+            for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
 
-          echo "=========== 基础软件包 ==========="
-          apt-get install -y --no-install-recommends \
-            locales tzdata console-setup kbd \
-            sudo vim nano less curl wget ca-certificates \
-            openssh-server openssh-client \
-            network-manager wpasupplicant wireless-regdb rfkill iw \
-            bluez bluez-tools bluetooth \
-            linux-firmware linux-base kmod initramfs-tools \
-            usbutils i2c-tools ethtool net-tools iputils-ping \
-            systemd-timesyncd zram-tools htop fdisk \
-            cloud-guest-utils \
-            build-essential git pkg-config libudev-dev
+            sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
+            sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
+            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse
+            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse
+            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse
+            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse
+            EOF
 
-          echo "=========== 内核模块 / 固件 ==========="
-          cp -a /tmp/modules/lib/modules/. /lib/modules/
-          depmod -a "$KVER" || true
-          cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
+            cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
+            #!/bin/bash
+            set -euxo pipefail
+            export DEBIAN_FRONTEND=noninteractive
+            export LC_ALL=C
 
-          echo "=========== 用户与登录 ==========="
-          if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
-          echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
-          for g in sudo video input audio dialout plugdev; do
-            getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
-          done
-          echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
-          chmod 440 "/etc/sudoers.d/${USER_NAME}"
-          install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/${USER_NAME}/.ssh"
-          install -m 600 -o "$USER_NAME" -g "$USER_NAME" /dev/null "/home/${USER_NAME}/.ssh/authorized_keys"
-          install -d /etc/ssh/sshd_config.d
-          cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
-          PasswordAuthentication yes
-          PermitRootLogin no
-          SSHCONF
-          mkdir -p /etc/systemd/system/getty@tty1.service.d
-          cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
-          [Service]
-          ExecStart=
-          ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
-          GETTY
-
-          echo "=========== 网络 / 时区 ==========="
-          echo "rk3588" > /etc/hostname
-          mkdir -p /etc/netplan
-          cat > /etc/netplan/00-ethernet.yaml <<'NP'
-          network:
-            version: 2
-            renderer: NetworkManager
-            ethernets:
-              wired:
-                match:
-                  name:
-                    - "eth*"
-                    - "en*"
-                dhcp4: true
-                dhcp6: true
-          NP
-          chmod 600 /etc/netplan/00-ethernet.yaml
-          ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
-          echo Asia/Shanghai > /etc/timezone
-          for loc in zh_CN.UTF-8 en_US.UTF-8; do
-            grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
-          done
-          locale-gen
-          update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
-
-          echo "=========== 禁用 systemd-repart ==========="
-          # fedora 移植经验：systemd-repart 启动时会按 GPT 自动创建第三分区，
-          # 打乱 u-boot 的 uboot/boot/rootfs 分区表，必须禁用
-          for f in /lib/systemd/system/systemd-repart.service \
-                   /lib/systemd/system/systemd-repart@.service \
-                   /usr/lib/systemd/system/systemd-repart.service; do
-            [ -e "$f" ] && mv "$f" "$f.bak" && echo "disabled $f"
-          done
-          systemctl disable systemd-repart.service 2>/dev/null || true
-
-          echo "=========== 首次启动扩容 rootfs ==========="
-          # 瑞芯微分区表 rootfs:grow，首次烧录后把 rootfs 分区扩到最大空间
-          cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'
-          #!/bin/bash
-          # 探测 root 磁盘（eMMC=/dev/mmcblk2，SD=/dev/mmcblk0），扩容第 3 分区及文件系统
-          for d in /dev/mmcblk2 /dev/mmcblk0 /dev/sda; do
-            [ -b "${d}p3" ] || continue
-            growpart "$d" 3 || true
-            resize2fs "${d}p3" || true
-            break
-          done
-          exit 0
-          GROW
-          chmod +x /usr/local/sbin/grow-rootfs.sh
-          cat > /etc/systemd/system/grow-rootfs.service <<'GSVC'
-          [Unit]
-          Description=Grow rootfs partition and filesystem to max size on first boot
-          After=local-fs.target
-          [Service]
-          Type=oneshot
-          RemainAfterExit=yes
-          ExecStart=/usr/local/sbin/grow-rootfs.sh
-          [Install]
-          WantedBy=multi-user.target
-          GSVC
-
-          echo "=========== 开机自启 ==========="
-          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
-          for s in bootmac@bluetooth.service; do
-            systemctl enable "$s" 2>/dev/null || true
-          done
-          mkdir -p /etc/systemd/system-preset
-          cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
-          enable bluetooth.service
-          PRESET
-
-          echo "=========== initramfs ==========="
-          sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
-          update-initramfs -c -k "$KVER"
-
-          echo "=========== 清除 snap / cloud-init ==========="
-          apt-get purge -y snapd cloud-init 2>/dev/null || true
-          rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
-          rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
-
-          echo "=========== 断言 ==========="
-          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
-            [ -e "$f" ] || { echo "missing $f"; exit 1; }
-          done
-          for p in snapd cloud-init; do
-            if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
-              echo "::error::$p is still installed"; exit 1
+            echo "=========== APT 源 ==========="
+            if ! apt-get update; then
+              sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
+              apt-get update
             fi
+            # 阻止 snapd 被安装（pin 不影响 netplan.io）
+            cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
+            Package: snapd
+            Pin: release a=*
+            Pin-Priority: -10
+            PREF
+            # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)
+            # 预建 kvm 组，消除 systemd-tmpfiles 警告
+            getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
+
+            echo "=========== 基础软件包 ==========="
+            apt-get install -y --no-install-recommends \
+              locales tzdata console-setup kbd \
+              sudo vim nano less curl wget ca-certificates \
+              openssh-server openssh-client \
+              network-manager wpasupplicant wireless-regdb rfkill iw \
+              bluez bluez-tools bluetooth \
+              linux-firmware linux-base kmod initramfs-tools \
+              usbutils i2c-tools ethtool net-tools iputils-ping \
+              systemd-timesyncd zram-tools htop fdisk \
+              cloud-guest-utils \
+              build-essential git pkg-config libudev-dev
+
+            echo "=========== 内核模块 / 固件 ==========="
+            cp -a /tmp/modules/lib/modules/. /lib/modules/
+            depmod -a "$KVER" || true
+            cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
+
+            echo "=========== 用户与登录 ==========="
+            if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
+            echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
+            for g in sudo video input audio dialout plugdev; do
+              getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
+            done
+            echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
+            chmod 440 "/etc/sudoers.d/${USER_NAME}"
+            install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/${USER_NAME}/.ssh"
+            install -m 600 -o "$USER_NAME" -g "$USER_NAME" /dev/null "/home/${USER_NAME}/.ssh/authorized_keys"
+            install -d /etc/ssh/sshd_config.d
+            cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
+            PasswordAuthentication yes
+            PermitRootLogin no
+            SSHCONF
+            mkdir -p /etc/systemd/system/getty@tty1.service.d
+            cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
+            [Service]
+            ExecStart=
+            ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+            GETTY
+
+            echo "=========== 网络 / 时区 ==========="
+            echo "rk3588" > /etc/hostname
+            mkdir -p /etc/netplan
+            cat > /etc/netplan/00-ethernet.yaml <<'NP'
+            network:
+              version: 2
+              renderer: NetworkManager
+              ethernets:
+                wired:
+                  match:
+                    name:
+                      - "eth*"
+                      - "en*"
+                  dhcp4: true
+                  dhcp6: true
+            NP
+            chmod 600 /etc/netplan/00-ethernet.yaml
+            ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+            echo Asia/Shanghai > /etc/timezone
+            for loc in zh_CN.UTF-8 en_US.UTF-8; do
+              grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
+            done
+            locale-gen
+            update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
+
+            echo "=========== 禁用 systemd-repart ==========="
+            # fedora 移植经验：systemd-repart 启动时会按 GPT 自动创建第三分区，
+            # 打乱 u-boot 的 uboot/boot/rootfs 分区表，必须禁用
+            for f in /lib/systemd/system/systemd-repart.service \
+                     /lib/systemd/system/systemd-repart@.service \
+                     /usr/lib/systemd/system/systemd-repart.service; do
+              [ -e "$f" ] && mv "$f" "$f.bak" && echo "disabled $f"
+            done
+            systemctl disable systemd-repart.service 2>/dev/null || true
+
+            echo "=========== 首次启动扩容 rootfs ==========="
+            # 瑞芯微分区表 rootfs:grow，首次烧录后把 rootfs 分区扩到最大空间
+            cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'
+            #!/bin/bash
+            # 探测 root 磁盘（eMMC=/dev/mmcblk2，SD=/dev/mmcblk0），扩容第 3 分区及文件系统
+            for d in /dev/mmcblk2 /dev/mmcblk0 /dev/sda; do
+              [ -b "${d}p3" ] || continue
+              growpart "$d" 3 || true
+              resize2fs "${d}p3" || true
+              break
+            done
+            exit 0
+            GROW
+            chmod +x /usr/local/sbin/grow-rootfs.sh
+            cat > /etc/systemd/system/grow-rootfs.service <<'GSVC'
+            [Unit]
+            Description=Grow rootfs partition and filesystem to max size on first boot
+            After=local-fs.target
+            [Service]
+            Type=oneshot
+            RemainAfterExit=yes
+            ExecStart=/usr/local/sbin/grow-rootfs.sh
+            [Install]
+            WantedBy=multi-user.target
+            GSVC
+
+            echo "=========== 开机自启 ==========="
+            systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
+            for s in bootmac@bluetooth.service; do
+              systemctl enable "$s" 2>/dev/null || true
+            done
+            mkdir -p /etc/systemd/system-preset
+            cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
+            enable bluetooth.service
+            PRESET
+
+            echo "=========== initramfs ==========="
+            sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+            update-initramfs -c -k "$KVER"
+
+            echo "=========== 清除 snap / cloud-init ==========="
+            apt-get purge -y snapd cloud-init 2>/dev/null || true
+            rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
+            rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
+
+            echo "=========== 断言 ==========="
+            for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
+              [ -e "$f" ] || { echo "missing $f"; exit 1; }
+            done
+            for p in snapd cloud-init; do
+              if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
+                echo "::error::$p is still installed"; exit 1
+              fi
+            done
+            if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
+              echo "::error::snap is still present"; exit 1
+            fi
+            apt-get clean
+            rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+            echo "Ubuntu Server for RK3588 EVB4-LP4-V10" > /etc/motd
+            echo "=========== done ==========="
+            CHROOT_EOF
+
+            sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
+            sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+            # WiFi 固件：内核仓库自带则一并打包（ap6275p 等）
+            if [ -d "$KERNEL_SRC/tspi_wifi_firmware" ]; then
+              sudo cp -a "$KERNEL_SRC/tspi_wifi_firmware/." "$MNT/tmp/firmware/"
+            fi
+            sudo chroot "$MNT" env \
+              SUITE="$SUITE" KVER="$KVER" \
+              APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
+              USER_PASSWORD="$USER_PASSWORD" \
+              /bin/bash /tmp/configure-chroot.sh
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
+
+            # 文件系统完整性校验
+            set +e; e2fsck -f -y root.img; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
+
+            # 打包 rootfs（超 2GiB 自动压缩）
+            OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
+            ROOTFS_RAW="$OUT/ubuntu-${VER}-server-rk3588-evb4-rootfs.img"
+            img2simg root.img "$ROOTFS_RAW"
+            ROOTFS_FILE="$(basename "$ROOTFS_RAW")"
+            RAW_SIZE=$(stat -c %s "$ROOTFS_RAW")
+            if [ "$RAW_SIZE" -ge 2147483648 ]; then
+              echo "::notice::rootfs $VER ${RAW_SIZE} bytes >= 2GiB, compressing"
+              COMP=""
+              if command -v xz >/dev/null 2>&1; then
+                xz -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.xz" && \
+                  [ "$(stat -c %s "${ROOTFS_RAW}.xz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.xz"
+              fi
+              if [ -z "$COMP" ]; then
+                gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
+                  [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
+              fi
+              [ -n "$COMP" ] || { echo "::error::compressed rootfs $VER still >= 2GiB"; exit 1; }
+              rm -f "$ROOTFS_RAW"
+              ROOTFS_FILE="$(basename "$COMP")"
+            fi
+            echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
+
+            sudo umount -R "$MNT" 2>/dev/null || true
           done
-          if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
-            echo "::error::snap is still present"; exit 1
-          fi
-          apt-get clean
-          rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-          echo "Ubuntu $DEBVER Server for RK3588 EVB4-LP4-V10" > /etc/motd
-          echo "=========== done ==========="
-          CHROOT_EOF
-
-          sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
-          sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
-          sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
-          # WiFi 固件：内核仓库自带则一并打包（ap6275p 等）
-          if [ -d "$KERNEL_SRC/tspi_wifi_firmware" ]; then
-            sudo cp -a "$KERNEL_SRC/tspi_wifi_firmware/." "$MNT/tmp/firmware/"
-          fi
-          sudo chroot "$MNT" env \
-            SUITE="$SUITE" DEBVER="$DEBVER" KVER="$KVER" \
-            APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
-            USER_PASSWORD="$USER_PASSWORD" \
-            /bin/bash /tmp/configure-chroot.sh
-          sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
-
-          df -h "$MNT"
 
       - name: Verify and package images
         run: |
           set -euxo pipefail
           mountpoint -q "$MNT" && { echo "::error::rootfs still mounted"; exit 1; }
-          set +e; e2fsck -f -y root.img; rc=$?; set -e
-          [ "$rc" -lt 4 ] || { echo "::error::fs errors"; exit 1; }
           OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
-
-          # GitHub Release 单文件上限 2GiB：超限则逐级压缩（xz -9 优先，gzip -9 兜底）
-          GH_LIMIT=2147483648
-          ROOTFS_RAW="$OUT/ubuntu-$DEBVER-server-rk3588-evb4-rootfs.img"
-          img2simg root.img "$ROOTFS_RAW"
-          ROOTFS_FILE="$(basename "$ROOTFS_RAW")"
-          RAW_SIZE=$(stat -c %s "$ROOTFS_RAW")
-          if [ "$RAW_SIZE" -lt "$GH_LIMIT" ]; then
-            echo "::notice::rootfs ${RAW_SIZE} bytes < 2GiB, upload as-is"
-          else
-            echo "::notice::rootfs ${RAW_SIZE} bytes >= 2GiB, compressing"
-            COMP=""
-            if command -v xz >/dev/null 2>&1; then
-              xz -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.xz" && \
-                [ "$(stat -c %s "${ROOTFS_RAW}.xz")" -lt "$GH_LIMIT" ] && COMP="${ROOTFS_RAW}.xz"
-            fi
-            if [ -z "$COMP" ]; then
-              gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
-                [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt "$GH_LIMIT" ] && COMP="${ROOTFS_RAW}.gz"
-            fi
-            [ -n "$COMP" ] || { echo "::error::compressed rootfs still >= 2GiB"; exit 1; }
-            rm -f "$ROOTFS_RAW"
-            ROOTFS_FILE="$(basename "$COMP")"
-            echo "::notice::uploading compressed rootfs $ROOTFS_FILE"
-          fi
-          echo "ROOTFS_FILE=$ROOTFS_FILE" >> "$GITHUB_ENV"
-
+          ls -lh "$OUT"/ubuntu-*-server-rk3588-evb4-rootfs.img* || true
           cp "$BOOT_BUILD/boot.img" "$OUT/boot.img"
           cp "$BOOT_BUILD/resource.img" "$OUT/resource.img" 2>/dev/null || true
           cp "$BOOT_BUILD/u-boot.itb" "$OUT/u-boot.itb"
           cp "$BOOT_BUILD/idbloader.img" "$OUT/idbloader.img"
           cp "$BOOT_BUILD/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
           cat > "$OUT/README.txt" <<EOF
-          Ubuntu $DEBVER Server — RK3588 EVB4-LP4-V10
-          内核: pathpass2/linux $KVER (源码编译, rk3588_defconfig)
-          U-Boot: pathpass2/u-boot (源码编译, BL31 + DDR TPL v1.11)
+          Ubuntu Server (24.04 + 26.04) — RK3588 EVB4-LP4-V10
+          内核: pathpass2/linux $KVER (源码编译, rk3588_defconfig, 两版共用)
+          U-Boot: pathpass2/u-boot (源码编译, BL31 + DDR TPL v1.11, 两版共用)
           rootfs UUID: $ROOT_UUID
 
           刷机 (瑞芯微 upgrade tool / rkdeveloptool, Loader 模式):
             1. MiniLoaderAll.bin + idbloader.img → 刷入 uboot 分区 (Loader 模式)
             2. u-boot.itb → uboot 分区 (U-Boot proper)
             3. boot.img → boot 分区 (内核 + resource + dtb)
-            4. $ROOTFS_FILE → rootfs/userdata 分区 (若是 .xz/.gz 先解压)
+            4. rootfs 二选一 → rootfs/userdata 分区 (若是 .xz/.gz 先解压)
+          rootfs 二选一:
+            ubuntu-24.04-server-rk3588-evb4-rootfs.img   (noble)
+            ubuntu-26.04-server-rk3588-evb4-rootfs.img   (resolute)
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           网络: netplan (renderer=NetworkManager), nmcli 可用
-          WiFi/蓝牙: 已含固件与驱动模块
+          WiFi/蓝牙: 已含固件与驱动模块; 首次启动自动扩容 rootfs 到最大
           EOF
           ls -lh "$OUT"
 
@@ -457,7 +449,7 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.RELEASE_TAG }}
-          name: Ubuntu ${{ env.DEBVER }} Server — RK3588 EVB4 (源码编译)
+          name: Ubuntu Server (24.04 + 26.04) — RK3588 EVB4 (源码编译)
           artifacts: ${{ github.workspace }}/output/*
           allowUpdates: true
           removeArtifacts: true
@@ -465,7 +457,7 @@ jobs:
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            Ubuntu ${{ env.DEBVER }} (${{ env.SUITE }}) ARM64 Server for **RK3588 EVB4-LP4-V10**，内核与 U-Boot 均从主线源码在本 workflow 内编译。
+            Ubuntu ARM64 Server for **RK3588 EVB4-LP4-V10**，内核与 U-Boot 从主线源码在本 workflow 内编译，**一次构建同时产出 24.04 (noble) 与 26.04 (resolute) 两个 rootfs，共用同一套 boot/U-Boot**。
 
             | 项目 | 值 |
             |---|---|
@@ -475,8 +467,10 @@ jobs:
             | 构建时间 | ${{ env.STAMP }} CST |
 
             **资产说明**
-            - `boot.img`：内核 + resource + dtb（刷 boot 分区）
-            - `${{ env.ROOTFS_FILE }}`：rootfs 镜像（超 2GiB 自动压缩，刷前解压）
+            - `boot.img`：内核 + resource + dtb（刷 boot 分区，两版共用）
+            - `ubuntu-24.04-server-rk3588-evb4-rootfs.img`：noble rootfs
+            - `ubuntu-26.04-server-rk3588-evb4-rootfs.img`：resolute rootfs
+            - （超 2GiB 的 rootfs 自动带 `.xz`/`.gz` 后缀，刷前解压）
             - `u-boot.itb` / `idbloader.img`：U-Boot（uboot 分区）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式工具镜像
             - `resource.img`：resource 分区镜像（如生成）
@@ -486,6 +480,6 @@ jobs:
             MiniLoaderAll.bin + idbloader.img → uboot 分区
             u-boot.itb → uboot 分区
             boot.img → boot 分区
-            ${{ env.ROOTFS_FILE }} → rootfs/userdata 分区
+            ubuntu-24.04-server-rk3588-evb4-rootfs.img → rootfs/userdata 分区
             ```
-            若 rootfs 资产为 `.xz` / `.gz`，先 `xz -d` / `gzip -d` 解压再刷入。
+            rootfs 24.04 / 26.04 二选一。若资产为 `.xz` / `.gz`，先 `xz -d` / `gzip -d` 解压再刷入。首次启动自动把 rootfs 分区扩容到最大。
