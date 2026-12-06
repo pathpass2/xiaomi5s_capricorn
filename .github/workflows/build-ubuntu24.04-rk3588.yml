@@ -227,6 +227,7 @@ jobs:
             linux-firmware linux-base kmod initramfs-tools \
             usbutils i2c-tools ethtool net-tools iputils-ping \
             systemd-timesyncd zram-tools htop fdisk \
+            cloud-guest-utils \
             build-essential git pkg-config libudev-dev
 
           echo "=========== 内核模块 / 固件 ==========="
@@ -281,8 +282,44 @@ jobs:
           locale-gen
           update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 
+          echo "=========== 禁用 systemd-repart ==========="
+          # fedora 移植经验：systemd-repart 启动时会按 GPT 自动创建第三分区，
+          # 打乱 u-boot 的 uboot/boot/rootfs 分区表，必须禁用
+          for f in /lib/systemd/system/systemd-repart.service \
+                   /lib/systemd/system/systemd-repart@.service \
+                   /usr/lib/systemd/system/systemd-repart.service; do
+            [ -e "$f" ] && mv "$f" "$f.bak" && echo "disabled $f"
+          done
+          systemctl disable systemd-repart.service 2>/dev/null || true
+
+          echo "=========== 首次启动扩容 rootfs ==========="
+          # 瑞芯微分区表 rootfs:grow，首次烧录后把 rootfs 分区扩到最大空间
+          cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'
+          #!/bin/bash
+          # 探测 root 磁盘（eMMC=/dev/mmcblk2，SD=/dev/mmcblk0），扩容第 3 分区及文件系统
+          for d in /dev/mmcblk2 /dev/mmcblk0 /dev/sda; do
+            [ -b "${d}p3" ] || continue
+            growpart "$d" 3 || true
+            resize2fs "${d}p3" || true
+            break
+          done
+          exit 0
+          GROW
+          chmod +x /usr/local/sbin/grow-rootfs.sh
+          cat > /etc/systemd/system/grow-rootfs.service <<'GSVC'
+          [Unit]
+          Description=Grow rootfs partition and filesystem to max size on first boot
+          After=local-fs.target
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/sbin/grow-rootfs.sh
+          [Install]
+          WantedBy=multi-user.target
+          GSVC
+
           echo "=========== 开机自启 ==========="
-          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
           for s in bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
