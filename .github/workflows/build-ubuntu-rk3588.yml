@@ -16,10 +16,11 @@ on:
         description: "Linux kernel source ref (pathpass2/linux)"
         type: choice
         required: true
-        default: "master"
+        default: "tspi_ap6255_v6.16.0"
         options:
-          - "master"   # 主线最新（推荐）
-          - "latest"   # 自动解析仓库最新 tag
+          - "tspi_ap6255_v6.16.0"   # 泰山派 tspi 6.16（含 scripts/mkimg + firmware，默认）
+          - "master"                # 主线最新
+          - "latest"                # 自动解析仓库最新 tag
       uboot_ref:
         description: "U-Boot source ref (pathpass2/u-boot)"
         type: choice
@@ -116,7 +117,19 @@ jobs:
           # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
           echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
 
-      - name: Configure and build kernel (dtb, vmlinux/Image, modules, FIT boot.img)
+      - name: Install lz4 (Image.lz4 需要)
+        run: |
+          set -euxo pipefail
+          LZ4_LATEST=$(curl -s https://api.github.com/repos/lz4/lz4/releases/latest \
+            | grep 'tarball_url' | cut -d'"' -f4)
+          wget -q "$LZ4_LATEST" -O lz4-latest.tar.gz
+          tar -xzf lz4-latest.tar.gz
+          make -C "lz4-lz4-"* -j"$(nproc)"
+          sudo make -C "lz4-lz4-"* install
+          sudo ldconfig
+          lz4 --version
+
+      - name: Configure and build kernel (dtb, vmlinux/Image, modules, $BOARD.img boot.img)
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
@@ -125,76 +138,40 @@ jobs:
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
-          # 只编本板 dtb：make dtbs 会编译 rockchip 全部几百个 dtb，
-          # 树里 px30 的 dtsi 引用了缺失头文件（video-interface-devices.h）会把 dtbs 带崩
-          # 注意：顶层 %.dtb 规则会在 arch/arm64/boot/dts 目录内执行子构建，
-          # 目标必须是相对该目录的路径（rockchip/xxx.dtb），带 arch/... 前缀会被拼重
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            rockchip/rk3588-evb4-lpddr4-v10.dtb
+          # 注入 tspi tag 的打包资产：scripts/mkimg（主线内核树没有，来自本仓库 rk3588/scripts/）
+          cp "$GITHUB_WORKSPACE/rk3588/scripts/mkimg" scripts/mkimg
+          chmod +x scripts/mkimg
+          # 向 arch/arm64/Makefile 追加 $BOARD.img 打包规则（泰山派主线移植方案）：
+          # dtb + Image.lz4 + modules → scripts/mkimg 打包 boot.img；tab 用 printf 生成
+          {
+            echo ''
+            echo '%.img:'
+            echo 'ifeq ("$(CONFIG_MODULES)$(MAKE_MODULES)$(srctree)","yy$(objtree)")'
+            printf '\t$(Q)$(MAKE) rockchip/$*.dtb Image.lz4 modules\n'
+            echo 'else'
+            printf '\t$(Q)$(MAKE) rockchip/$*.dtb Image.lz4\n'
+            echo 'endif'
+            printf '\t$(Q)$(srctree)/scripts/mkimg --dtb $*.dtb\n'
+            echo 'CLEAN_DIRS += out'
+            echo 'CLEAN_FILES += boot.img kernel.img resource.img zboot.img'
+          } >> arch/arm64/Makefile
           # 必须显式编 vmlinux：modules 目标不依赖 vmlinux（除非
           # CONFIG_DEBUG_INFO_BTF_MODULES），否则 modpost 报 vmlinux.o is missing
-          # Image 是 FIT 打包要用的，也一并编出来
+          # Image.lz4 是 img 规则要用的，也一并编出来
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             vmlinux Image modules
-
-          # 打包 boot.img：主线 u-boot rk3588 流程要求 boot 分区为 FIT 镜像
-          # （kernel Image + dtb）；内核树没有 rockchip 的 $BOARD.img 打包规则
-          # （那是 SDK 仓库才有的），所以用 dtc 直接编译 ITS 生成 FIT
-          # incbin 用绝对路径：mkimage 按 cwd 解析相对路径，cwd 不可控时必挂
-          test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image missing, rebuilding"; \
-            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" Image; }
-          test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image still missing"; exit 1; }
-          # 注意：U-Boot 2021.04+ 的 mkimage 禁止节点名含 '@'（libfdt 当单元地址处理），
-          # 只有单个节点时直接去掉 @N 后缀（上游 commit e607ff6 的修复方式）
-          cat > "$RUNNER_TEMP/boot.its" <<ITS
-          /dts-v1/;
-          / {
-              images {
-                  kernel {
-                      description = "Linux kernel";
-                      data = /incbin/("$KERNEL_SRC/arch/arm64/boot/Image");
-                      type = "kernel";
-                      arch = "arm64";
-                      os = "linux";
-                      compression = "none";
-                      load = <0x00080000>;
-                      entry = <0x00080000>;
-                  };
-                  fdt {
-                      description = "device tree";
-                      data = /incbin/("$KERNEL_SRC/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb");
-                      type = "flat_dt";
-                      arch = "arm64";
-                      compression = "none";
-                      load = <0x00000000>;
-                      entry = <0x00000000>;
-                  };
-              };
-              configurations {
-                  default = "conf";
-                  conf {
-                      description = "kernel + dtb";
-                      kernel = "kernel";
-                      fdt = "fdt";
-                  };
-              };
-          };
-          ITS
-          # 直接用 dtc 编译 ITS：dtc 原生支持 /incbin/()（编译时嵌入二进制），
-          # 产物即完整 FIT；mkimage 只是追加哈希/时间戳，无哈希 u-boot 照样引导，
-          # 且不同版本 mkimage 的 FIT 校验行为不一致（verify_header 玄学失败），绕开它
-          dtc -I dts -O dtb -o "$RUNNER_TEMP/boot.img" "$RUNNER_TEMP/boot.its"
-          test -s "$RUNNER_TEMP/boot.img"
-          ls -lh "$RUNNER_TEMP/boot.img" arch/arm64/boot/Image
+          # $BOARD.img：dtb + Image.lz4 + modules + mkimg 打包出 boot.img（泰山派主线移植流程）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" "$BOARD.img" -j"$(nproc)"
+          test -s boot.img
+          ls -lh boot.img arch/arm64/boot/Image.lz4
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
-          ls -lh arch/arm64/boot/Image \
+          ls -lh arch/arm64/boot/Image.lz4 \
             arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
-          ls -lh "$RUNNER_TEMP/boot.img"
 
       - name: Clone U-Boot source
         run: |
@@ -221,7 +198,8 @@ jobs:
           set -euxo pipefail
           BUILD="$RUNNER_TEMP/bootbuild"
           mkdir -p "$BUILD"
-          cp "$RUNNER_TEMP/boot.img" "$BUILD/boot.img"
+          cp "$KERNEL_SRC/boot.img" "$BUILD/boot.img"
+          cp "$KERNEL_SRC/resource.img" "$BUILD/resource.img" 2>/dev/null || true
           cp "$UBOOT_SRC/u-boot.itb" "$BUILD/u-boot.itb"
           cp "$UBOOT_SRC/idbloader.img" "$BUILD/idbloader.img"
           cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$BUILD/MiniLoaderAll.bin"
@@ -472,9 +450,9 @@ jobs:
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
-            # WiFi 固件：内核仓库自带则一并打包（ap6275p 等）
-            if [ -d "$KERNEL_SRC/tspi_wifi_firmware" ]; then
-              sudo cp -a "$KERNEL_SRC/tspi_wifi_firmware/." "$MNT/tmp/firmware/"
+            # WiFi/蓝牙固件：来自本仓库 rk3588/firmware（tspi tag 提取）
+            if [ -d "$GITHUB_WORKSPACE/rk3588/firmware" ]; then
+              sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
             fi
             sudo chroot "$MNT" env \
               SUITE="$SUITE" KVER="$KVER" \
