@@ -72,23 +72,31 @@ jobs:
       - name: Resolve refs
         run: |
           set -euo pipefail
+          # 注意：GITHUB_ENV 的写入在步骤内不可见（步骤结束才生效），
+          # 所以本地变量先存一份，notice 里用本地变量而不是 $KERNEL_REF
+          KERNEL_REF_SET=""
           if [ "${{ inputs.kernel_ref }}" != "latest" ]; then
-            echo "KERNEL_REF=${{ inputs.kernel_ref }}" >> "$GITHUB_ENV"
+            KERNEL_REF_SET="${{ inputs.kernel_ref }}"
+            echo "KERNEL_REF=$KERNEL_REF_SET" >> "$GITHUB_ENV"
           else
             RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/linux.git \
               | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
             test -n "$RESOLVED"
-            echo "KERNEL_REF=$RESOLVED" >> "$GITHUB_ENV"
+            KERNEL_REF_SET="$RESOLVED"
+            echo "KERNEL_REF=$KERNEL_REF_SET" >> "$GITHUB_ENV"
           fi
+          UBOOT_REF_SET=""
           if [ "${{ inputs.uboot_ref }}" != "latest" ]; then
-            echo "UBOOT_REF=${{ inputs.uboot_ref }}" >> "$GITHUB_ENV"
+            UBOOT_REF_SET="${{ inputs.uboot_ref }}"
+            echo "UBOOT_REF=$UBOOT_REF_SET" >> "$GITHUB_ENV"
           else
             RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/u-boot.git \
               | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
             test -n "$RESOLVED"
-            echo "UBOOT_REF=$RESOLVED" >> "$GITHUB_ENV"
+            UBOOT_REF_SET="$RESOLVED"
+            echo "UBOOT_REF=$UBOOT_REF_SET" >> "$GITHUB_ENV"
           fi
-          echo "::notice::kernel_ref=$KERNEL_REF uboot_ref=$UBOOT_REF"
+          echo "::notice::kernel_ref=$KERNEL_REF_SET uboot_ref=$UBOOT_REF_SET"
 
       - name: Clone mainline kernel source
         run: |
