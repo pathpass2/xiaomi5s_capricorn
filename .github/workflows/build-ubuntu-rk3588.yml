@@ -431,8 +431,12 @@ jobs:
             esac
             echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
 
+            # ubuntu-base 文件名带点版本（如 24.04.3），26.04 不带；动态解析避免 404
+            UBUNTU_BASE=$(curl -fsSL "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/" \
+              | grep -o "ubuntu-base-${VER}[^\"']*-base-arm64.tar.gz" | head -n1)
+            test -n "$UBUNTU_BASE" || { echo "::error::no ubuntu-base tarball for $VER"; exit 1; }
             curl -fL --retry 3 \
-              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/ubuntu-base-${VER}-base-arm64.tar.gz" \
+              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}" \
               -o /tmp/ubuntu-base.tar.gz
 
             qemu-img create -f raw root.img "$IMG_SIZE"
