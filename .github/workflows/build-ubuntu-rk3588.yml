@@ -138,8 +138,8 @@ jobs:
             vmlinux Image modules
 
           # 打包 boot.img：主线 u-boot rk3588 流程要求 boot 分区为 FIT 镜像
-          # （kernel Image + dtb），由 mkimage 生成；内核树没有 rockchip 的
-          # $BOARD.img 打包规则（那是 SDK 仓库才有的），所以自己打
+          # （kernel Image + dtb）；内核树没有 rockchip 的 $BOARD.img 打包规则
+          # （那是 SDK 仓库才有的），所以用 dtc 直接编译 ITS 生成 FIT
           # incbin 用绝对路径：mkimage 按 cwd 解析相对路径，cwd 不可控时必挂
           test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image missing, rebuilding"; \
             make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" Image; }
@@ -180,7 +180,10 @@ jobs:
               };
           };
           ITS
-          mkimage -f "$RUNNER_TEMP/boot.its" "$RUNNER_TEMP/boot.img"
+          # 直接用 dtc 编译 ITS：dtc 原生支持 /incbin/()（编译时嵌入二进制），
+          # 产物即完整 FIT；mkimage 只是追加哈希/时间戳，无哈希 u-boot 照样引导，
+          # 且不同版本 mkimage 的 FIT 校验行为不一致（verify_header 玄学失败），绕开它
+          dtc -I dts -O dtb -o "$RUNNER_TEMP/boot.img" "$RUNNER_TEMP/boot.its"
           test -s "$RUNNER_TEMP/boot.img"
           ls -lh "$RUNNER_TEMP/boot.img" arch/arm64/boot/Image
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
