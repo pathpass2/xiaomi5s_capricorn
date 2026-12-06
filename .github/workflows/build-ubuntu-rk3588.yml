@@ -247,8 +247,26 @@ jobs:
 
             echo "=========== 内核模块 / 固件 ==========="
             cp -a /tmp/modules/lib/modules/. /lib/modules/
-            depmod -a "$KVER" || true
             cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
+
+            echo "=========== 裁剪 modules / firmware / 文档 ==========="
+            # strip 模块调试符号（不影响功能，modules 体积减小 30%+）
+            find /lib/modules -name '*.ko' -type f -exec sh -c 'strip --strip-debug "$1" 2>/dev/null || true' _ {} \;
+            # 服务器不需要的大栈：摄像头/编解码/GPU 显示/NPU/音频
+            # 保留：WiFi / 蓝牙 / USB / 网口 / Type-C / 存储 / 时钟等基础功能
+            M=/lib/modules/$KVER/kernel
+            rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
+                   "$M/drivers/accel" "$M/drivers/staging/rk-npu" \
+                   "$M/sound/soc/rockchip" 2>/dev/null || true
+            # 文档 / 手册 / 多余语言
+            rm -rf /usr/share/doc /usr/share/man /usr/share/info
+            find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
+            # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
+            cd /lib/firmware
+            for d in intel radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
+              rm -rf "$d" 2>/dev/null || true
+            done
+            depmod -a "$KVER" || true
 
             echo "=========== 用户与登录 ==========="
             if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
@@ -441,7 +459,8 @@ jobs:
             ubuntu-26.04-server-rk3588-evb4-rootfs.img   (resolute)
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           网络: netplan (renderer=NetworkManager), nmcli 可用
-          WiFi/蓝牙: 已含固件与驱动模块; 首次启动自动扩容 rootfs 到最大
+          WiFi/蓝牙/USB/网口/Type-C: 保留; 已裁剪摄像头/编解码/GPU显示/NPU/音频栈、strip 模块调试符号、删文档手册与无关平台固件
+          首次启动自动扩容 rootfs 到最大
           EOF
           ls -lh "$OUT"
 
