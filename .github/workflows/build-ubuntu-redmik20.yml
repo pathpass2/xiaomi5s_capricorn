@@ -117,8 +117,9 @@ jobs:
           cd kernel
           echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
           # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
-          # 否则多行输出写进 GITHUB_ENV 会报 Invalid format
-          echo "KVER=$(make kernelversion 2>/dev/null)" >> "$GITHUB_ENV"
+          # tail -n1 双保险：即使输出意外多行也只取最后一行（版本号），
+          # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
+          echo "KVER=$(make kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
 
       - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
         run: |
