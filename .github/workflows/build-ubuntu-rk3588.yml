@@ -63,6 +63,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
+            liblz4-tools \
             qemu-user-static binfmt-support qemu-utils debootstrap \
             android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
             wget curl unzip zip git rsync
@@ -112,22 +113,11 @@ jobs:
           cd "$RUNNER_TEMP"
           git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
           echo "KERNEL_SRC=$RUNNER_TEMP/kernel" >> "$GITHUB_ENV"
-          # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
-          # tail -n1 双保险：即使输出意外多行也只取最后一行（版本号），
-          # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
-          echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
-
-      - name: Install lz4 (Image.lz4 需要)
-        run: |
-          set -euxo pipefail
-          LZ4_LATEST=$(curl -s https://api.github.com/repos/lz4/lz4/releases/latest \
-            | grep 'tarball_url' | cut -d'"' -f4)
-          wget -q "$LZ4_LATEST" -O lz4-latest.tar.gz
-          tar -xzf lz4-latest.tar.gz
-          make -C "lz4-lz4-"* -j"$(nproc)"
-          sudo make -C "lz4-lz4-"* install
-          sudo ldconfig
-          lz4 --version
+          # tspi 树的 make kernelversion 会把 "Leaving directory" 打到 stdout
+          # （2>/dev/null 拦不住），所以按版本号特征过滤取第一行，
+          # 避免多行字符串写进 GITHUB_ENV 报 Invalid format
+          echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
+            | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
 
       - name: Configure and build kernel (dtb, vmlinux/Image, modules, $BOARD.img boot.img)
         run: |
