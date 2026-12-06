@@ -236,6 +236,183 @@ jobs:
             *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
           esac
           # 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs
+          cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
+          #!/bin/bash
+          set -euxo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          export LC_ALL=C
+
+          echo "=========== APT 源 ==========="
+          if ! apt-get update; then
+            sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
+            apt-get update
+          fi
+          # 阻止 snapd 被安装（pin 不影响 netplan.io）
+          cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
+          Package: snapd
+          Pin: release a=*
+          Pin-Priority: -10
+          PREF
+          # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)
+          # 预建 kvm 组，消除 systemd-tmpfiles 警告
+          getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
+
+          echo "=========== 基础软件包 ==========="
+          apt-get install -y --no-install-recommends \
+            locales tzdata console-setup kbd \
+            sudo vim nano less curl wget ca-certificates \
+            openssh-server openssh-client \
+            network-manager wpasupplicant wireless-regdb rfkill iw \
+            bluez bluez-tools bluetooth \
+            linux-firmware linux-base kmod initramfs-tools \
+            usbutils i2c-tools ethtool net-tools iputils-ping \
+            systemd-timesyncd zram-tools htop fdisk \
+            build-essential git pkg-config libudev-dev
+
+          echo "=========== WiFi / 蓝牙守护组件 ==========="
+          # pd-mapper 源码编译需要 libqrtr.h：优先 apt，缺失则从 andersson/qrtr 源码安装
+          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends libqrtr-dev >/dev/null 2>&1 || true
+          fi
+          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
+            git clone --depth 1 https://github.com/andersson/qrtr.git /tmp/qrtr-dev || true
+            make -C /tmp/qrtr-dev >/dev/null 2>&1 && make -C /tmp/qrtr-dev install >/dev/null 2>&1 || true
+            ldconfig || true
+          fi
+          for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
+            apt-get install -y --no-install-recommends "$p" || echo "WARN: $p not in repo"
+          done
+          build_src() {
+            local name="$1" repo="$2"
+            command -v "$name" >/dev/null 2>&1 && return 0
+            git clone --depth 1 "$repo" "/tmp/src-$name" || return 0
+            make -C "/tmp/src-$name" -j2 || return 0
+            local bin; bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
+            [ -n "$bin" ] && install -m 755 "$bin" "/usr/bin/$name" || true
+            local unit; unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
+            if [ -n "$unit" ]; then
+              install -m 644 "$unit" "/lib/systemd/system/$name.service"
+              systemctl enable "$name.service" || true
+            fi
+          }
+          build_src qrtr-ns   https://github.com/andersson/qrtr.git
+          build_src rmtfs     https://github.com/andersson/rmtfs.git
+          build_src pd-mapper https://github.com/andersson/pd-mapper.git
+          build_src tqftpserv https://github.com/andersson/tqftpserv.git
+
+          echo "=========== bootmac ==========="
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac
+          install -m 755 /tmp/bootmac/bootmac /usr/bin/bootmac
+          cat > /lib/systemd/system/bootmac@.service <<'SERVICE'
+          [Unit]
+          Description=Set %i MAC address
+          After=bluetooth.target
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/bin/bootmac --%i
+          SERVICE
+          cp /tmp/bootmac/bootmac-bluetooth.rules /etc/udev/rules.d/90-bootmac-bluetooth.rules
+          cp /tmp/bootmac/bootmac-wifi.rules /etc/udev/rules.d/90-bootmac-wifi.rules
+          mkdir -p /etc/systemd/system/bluetooth.target.wants
+          ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
+
+          echo "=========== 内核模块 / 固件 ==========="
+          cp -a /tmp/modules/lib/modules/. /lib/modules/
+          depmod -a "$KVER" || true
+          cp -a /tmp/firmware/. /lib/firmware/
+
+          echo "=========== 用户与登录 ==========="
+          if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
+          echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
+          for g in sudo video input audio dialout plugdev; do
+            getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
+          done
+          echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
+          chmod 440 "/etc/sudoers.d/${USER_NAME}"
+          install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/${USER_NAME}/.ssh"
+          install -m 600 -o "$USER_NAME" -g "$USER_NAME" /dev/null "/home/${USER_NAME}/.ssh/authorized_keys"
+          install -d /etc/ssh/sshd_config.d
+          cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
+          PasswordAuthentication yes
+          PermitRootLogin no
+          SSHCONF
+          mkdir -p /etc/systemd/system/getty@tty1.service.d
+          cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
+          [Service]
+          ExecStart=
+          ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+          GETTY
+
+          echo "=========== 网络 / 时区 ==========="
+          echo "redmik20" > /etc/hostname
+          # 用 netplan 配置网络（Ubuntu Server 标准），renderer=NetworkManager，
+          # 因此 netplan 与 nmcli 都可用；不再手写 keyfile
+          mkdir -p /etc/netplan
+          cat > /etc/netplan/00-ethernet.yaml <<'NP'
+          network:
+            version: 2
+            renderer: NetworkManager
+            ethernets:
+              wired:
+                match:
+                  name:
+                    - "eth*"
+                    - "en*"
+                dhcp4: true
+                dhcp6: true
+          NP
+          chmod 600 /etc/netplan/00-ethernet.yaml
+          ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+          echo Asia/Shanghai > /etc/timezone
+          for loc in zh_CN.UTF-8 en_US.UTF-8; do
+            grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
+          done
+          locale-gen
+          update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
+
+          echo "=========== 开机自启 ==========="
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service
+          for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
+            systemctl enable "$s" 2>/dev/null || true
+          done
+          mkdir -p /etc/systemd/system-preset
+          cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
+          enable qrtr-ns.service
+          enable rmtfs.service
+          enable pd-mapper.service
+          enable tqftpserv.service
+          enable bootmac@bluetooth.service
+          enable bluetooth.service
+          PRESET
+
+          echo "=========== initramfs ==========="
+          sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          update-initramfs -c -k "$KVER"
+
+          echo "=========== 清除 snap / cloud-init ==========="
+          apt-get purge -y snapd cloud-init 2>/dev/null || true
+          rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
+          rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
+
+          echo "=========== 断言 ==========="
+          for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-"$KVER"; do
+            [ -e "$f" ] || { echo "missing $f"; exit 1; }
+          done
+          for p in snapd cloud-init; do
+            if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
+              echo "::error::$p is still installed"; exit 1
+            fi
+          done
+          if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
+            echo "::error::snap is still present"; exit 1
+          fi
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
+          echo "=========== done ==========="
+          CHROOT_EOF
+
           for VER in $VERS; do
             case "$VER" in
               24.04) SUITE=noble ;;
@@ -262,189 +439,13 @@ jobs:
 
             # 删除 ubuntu-base 自带的 deb822 源，避免与 ubuntu-ports 源混用导致依赖错配
             sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
-            sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
-            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse
-            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse
-            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse
-            deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse
-            EOF
+            printf '%s\n\' \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
+              | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
 
-            cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
-            #!/bin/bash
-            set -euxo pipefail
-            export DEBIAN_FRONTEND=noninteractive
-            export LC_ALL=C
-
-            echo "=========== APT 源 ==========="
-            if ! apt-get update; then
-              sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
-              apt-get update
-            fi
-            # 阻止 snapd 被安装（pin 不影响 netplan.io）
-            cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
-            Package: snapd
-            Pin: release a=*
-            Pin-Priority: -10
-            PREF
-            # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)
-            # 预建 kvm 组，消除 systemd-tmpfiles 警告
-            getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
-
-            echo "=========== 基础软件包 ==========="
-            apt-get install -y --no-install-recommends \
-              locales tzdata console-setup kbd \
-              sudo vim nano less curl wget ca-certificates \
-              openssh-server openssh-client \
-              network-manager wpasupplicant wireless-regdb rfkill iw \
-              bluez bluez-tools bluetooth \
-              linux-firmware linux-base kmod initramfs-tools \
-              usbutils i2c-tools ethtool net-tools iputils-ping \
-              systemd-timesyncd zram-tools htop fdisk \
-              build-essential git pkg-config libudev-dev
-
-            echo "=========== WiFi / 蓝牙守护组件 ==========="
-            # pd-mapper 源码编译需要 libqrtr.h：优先 apt，缺失则从 andersson/qrtr 源码安装
-            if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
-              apt-get install -y --no-install-recommends libqrtr-dev >/dev/null 2>&1 || true
-            fi
-            if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
-              git clone --depth 1 https://github.com/andersson/qrtr.git /tmp/qrtr-dev || true
-              make -C /tmp/qrtr-dev >/dev/null 2>&1 && make -C /tmp/qrtr-dev install >/dev/null 2>&1 || true
-              ldconfig || true
-            fi
-            for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
-              apt-get install -y --no-install-recommends "$p" || echo "WARN: $p not in repo"
-            done
-            build_src() {
-              local name="$1" repo="$2"
-              command -v "$name" >/dev/null 2>&1 && return 0
-              git clone --depth 1 "$repo" "/tmp/src-$name" || return 0
-              make -C "/tmp/src-$name" -j2 || return 0
-              local bin; bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
-              [ -n "$bin" ] && install -m 755 "$bin" "/usr/bin/$name" || true
-              local unit; unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
-              if [ -n "$unit" ]; then
-                install -m 644 "$unit" "/lib/systemd/system/$name.service"
-                systemctl enable "$name.service" || true
-              fi
-            }
-            build_src qrtr-ns   https://github.com/andersson/qrtr.git
-            build_src rmtfs     https://github.com/andersson/rmtfs.git
-            build_src pd-mapper https://github.com/andersson/pd-mapper.git
-            build_src tqftpserv https://github.com/andersson/tqftpserv.git
-
-            echo "=========== bootmac ==========="
-            git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac
-            install -m 755 /tmp/bootmac/bootmac /usr/bin/bootmac
-            cat > /lib/systemd/system/bootmac@.service <<'SERVICE'
-            [Unit]
-            Description=Set %i MAC address
-            After=bluetooth.target
-            [Service]
-            Type=oneshot
-            RemainAfterExit=yes
-            ExecStart=/usr/bin/bootmac --%i
-            SERVICE
-            cp /tmp/bootmac/bootmac-bluetooth.rules /etc/udev/rules.d/90-bootmac-bluetooth.rules
-            cp /tmp/bootmac/bootmac-wifi.rules /etc/udev/rules.d/90-bootmac-wifi.rules
-            mkdir -p /etc/systemd/system/bluetooth.target.wants
-            ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
-
-            echo "=========== 内核模块 / 固件 ==========="
-            cp -a /tmp/modules/lib/modules/. /lib/modules/
-            depmod -a "$KVER" || true
-            cp -a /tmp/firmware/. /lib/firmware/
-
-            echo "=========== 用户与登录 ==========="
-            if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
-            echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
-            for g in sudo video input audio dialout plugdev; do
-              getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
-            done
-            echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
-            chmod 440 "/etc/sudoers.d/${USER_NAME}"
-            install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/${USER_NAME}/.ssh"
-            install -m 600 -o "$USER_NAME" -g "$USER_NAME" /dev/null "/home/${USER_NAME}/.ssh/authorized_keys"
-            install -d /etc/ssh/sshd_config.d
-            cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
-            PasswordAuthentication yes
-            PermitRootLogin no
-            SSHCONF
-            mkdir -p /etc/systemd/system/getty@tty1.service.d
-            cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
-            [Service]
-            ExecStart=
-            ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
-            GETTY
-
-            echo "=========== 网络 / 时区 ==========="
-            echo "redmik20" > /etc/hostname
-            # 用 netplan 配置网络（Ubuntu Server 标准），renderer=NetworkManager，
-            # 因此 netplan 与 nmcli 都可用；不再手写 keyfile
-            mkdir -p /etc/netplan
-            cat > /etc/netplan/00-ethernet.yaml <<'NP'
-            network:
-              version: 2
-              renderer: NetworkManager
-              ethernets:
-                wired:
-                  match:
-                    name:
-                      - "eth*"
-                      - "en*"
-                  dhcp4: true
-                  dhcp6: true
-            NP
-            chmod 600 /etc/netplan/00-ethernet.yaml
-            ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
-            echo Asia/Shanghai > /etc/timezone
-            for loc in zh_CN.UTF-8 en_US.UTF-8; do
-              grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
-            done
-            locale-gen
-            update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
-
-            echo "=========== 开机自启 ==========="
-            systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service
-            for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
-              systemctl enable "$s" 2>/dev/null || true
-            done
-            mkdir -p /etc/systemd/system-preset
-            cat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'
-            enable qrtr-ns.service
-            enable rmtfs.service
-            enable pd-mapper.service
-            enable tqftpserv.service
-            enable bootmac@bluetooth.service
-            enable bluetooth.service
-            PRESET
-
-            echo "=========== initramfs ==========="
-            sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
-            update-initramfs -c -k "$KVER"
-
-            echo "=========== 清除 snap / cloud-init ==========="
-            apt-get purge -y snapd cloud-init 2>/dev/null || true
-            rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
-            rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
-
-            echo "=========== 断言 ==========="
-            for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-"$KVER"; do
-              [ -e "$f" ] || { echo "missing $f"; exit 1; }
-            done
-            for p in snapd cloud-init; do
-              if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
-                echo "::error::$p is still installed"; exit 1
-              fi
-            done
-            if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
-              echo "::error::snap is still present"; exit 1
-            fi
-            apt-get clean
-            rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-            echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
-            echo "=========== done ==========="
-            CHROOT_EOF
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
