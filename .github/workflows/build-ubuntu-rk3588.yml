@@ -140,13 +140,17 @@ jobs:
           # 打包 boot.img：主线 u-boot rk3588 流程要求 boot 分区为 FIT 镜像
           # （kernel Image + dtb），由 mkimage 生成；内核树没有 rockchip 的
           # $BOARD.img 打包规则（那是 SDK 仓库才有的），所以自己打
+          # incbin 用绝对路径：mkimage 按 cwd 解析相对路径，cwd 不可控时必挂
+          test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image missing, rebuilding"; \
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" Image; }
+          test -f "$KERNEL_SRC/arch/arm64/boot/Image" || { echo "::error::Image still missing"; exit 1; }
           cat > "$RUNNER_TEMP/boot.its" <<ITS
           /dts-v1/;
           / {
               images {
                   kernel@1 {
                       description = "Linux kernel";
-                      data = /incbin/("arch/arm64/boot/Image");
+                      data = /incbin/("$KERNEL_SRC/arch/arm64/boot/Image");
                       type = "kernel";
                       arch = "arm64";
                       os = "linux";
@@ -156,7 +160,7 @@ jobs:
                   };
                   fdt@1 {
                       description = "device tree";
-                      data = /incbin/("arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb");
+                      data = /incbin/("$KERNEL_SRC/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb");
                       type = "flat_dt";
                       arch = "arm64";
                       compression = "none";
