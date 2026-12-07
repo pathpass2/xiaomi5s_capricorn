@@ -255,7 +255,7 @@ jobs:
             usbutils i2c-tools ethtool net-tools iputils-ping \
             systemd-timesyncd zram-tools htop fdisk \
             cloud-guest-utils \
-            build-essential git pkg-config libudev-dev
+            git pkg-config libudev-dev
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
@@ -268,14 +268,14 @@ jobs:
           # 保留：WiFi / 蓝牙 / USB / 网口 / Type-C / 存储 / 时钟等基础功能
           M=/lib/modules/$KVER/kernel
           rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
-                 "$M/drivers/accel" "$M/drivers/staging/rk-npu" \
+                 "$M/drivers/accel" "$M/drivers/staging" \
                  "$M/sound/soc/rockchip" 2>/dev/null || true
           # 文档 / 手册 / 多余语言
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
           find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
           # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
           cd /lib/firmware
-          for d in intel radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
+          for d in intel amd radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
             rm -rf "$d" 2>/dev/null || true
           done
           depmod -a "$KVER" || true
