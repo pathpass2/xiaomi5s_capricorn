@@ -267,12 +267,22 @@ jobs:
           # 服务器不需要的大栈：摄像头/编解码/GPU 显示/NPU/音频
           # 保留：WiFi / 蓝牙 / USB / 网口 / Type-C / 存储 / 时钟等基础功能
           M=/lib/modules/$KVER/kernel
-          rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
+          rm -rf "$M/drivers/media" "$M/drivers/gpu" \
                  "$M/drivers/accel" "$M/drivers/staging" \
-                 "$M/sound/soc/rockchip" 2>/dev/null || true
-          # 文档 / 手册 / 多余语言
+                 "$M/drivers/ata" "$M/drivers/ide" "$M/drivers/md" \
+                 "$M/drivers/target" "$M/drivers/nfc" "$M/drivers/w1" \
+                 "$M/drivers/xen" "$M/drivers/vlynq" "$M/drivers/parport" \
+                 "$M/drivers/pcmcia" "$M/drivers/rapidio" "$M/drivers/edac" \
+                 "$M/drivers/message" "$M/drivers/platform/x86" 2>/dev/null || true
+          # 以太网只留 rockchip（rk_gmac），其他厂商用不上
+          find "$M/drivers/net/ethernet" -mindepth 1 -maxdepth 1 ! -name rockchip \
+            -exec rm -rf {} + 2>/dev/null || true
+          # 音频只留 rockchip（其他 SoC 的音频栈用不上；rockchip 的要保留）
+          find "$M/sound/soc" -mindepth 1 -maxdepth 1 ! -name rockchip \
+            -exec rm -rf {} + 2>/dev/null || true
+          # 文档 / 手册 / 多余语言（只留 zh_CN）
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
-          find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
+          find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' -exec rm -rf {} + 2>/dev/null || true
           # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
           cd /lib/firmware
           for d in intel amd radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
