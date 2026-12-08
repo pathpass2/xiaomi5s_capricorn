@@ -251,7 +251,7 @@ jobs:
             openssh-server openssh-client \
             network-manager wpasupplicant wireless-regdb rfkill iw \
             bluez bluez-tools bluetooth \
-            linux-firmware linux-base kmod initramfs-tools \
+            linux-firmware linux-base kmod \
             usbutils i2c-tools ethtool net-tools iputils-ping \
             systemd-timesyncd zram-tools htop fdisk \
             cloud-guest-utils \
@@ -285,10 +285,20 @@ jobs:
           find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' -exec rm -rf {} + 2>/dev/null || true
           # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
           cd /lib/firmware
-          for d in intel amd radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
+          for d in intel amd radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic \
+                   tigon marvell qed rainbow sixwide broadcom-hcpnect \
+                   netronome nvidia qualcomm-graphics qualcomm-misc qualcomm-wireless \
+                   qualcomm-audio-coffee-pie; do
             rm -rf "$d" 2>/dev/null || true
           done
           depmod -a "$KVER" || true
+          # 字体精简：服务器只需要 DejaVu 基础字体（Noto CJK 等大字体包 ~100MB+）
+          find /usr/share/fonts -mindepth 1 -maxdepth 1 ! -name dejavu -exec rm -rf {} + 2>/dev/null || true
+          fc-cache -f >/dev/null 2>&1 || true
+          # 小众网络协议栈（AX25/ROSE/IRDA/X25/DCCP 等，服务器用不到）
+          M2=/lib/modules/$KVER/kernel/net
+          rm -rf "$M2/ax25" "$M2/rose" "$M2/irda" "$M2/netrom" "$M2/x25" "$M2/dccp" \
+               "$M2/key" "$M2/phonet" "$M2/rose" 2>/dev/null || true
 
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
@@ -383,17 +393,15 @@ jobs:
           enable bluetooth.service
           PRESET
 
-          echo "=========== initramfs ==========="
-          sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
-          update-initramfs -c -k "$KVER"
-
+          # 不生成 initramfs：主线 FIT 引导（kernel+dtb）不需要 initrd，
+          # 省掉 initrd.img + initramfs-tools 的体积
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
           rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
           rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
           echo "=========== 断言 ==========="
-          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
+          for f in /lib/modules/"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
           for p in snapd cloud-init; do
@@ -482,9 +490,18 @@ jobs:
                 gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
                   [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
               fi
-              [ -n "$COMP" ] || { echo "::error::compressed rootfs $VER still >= 2GiB"; exit 1; }
-              rm -f "$ROOTFS_RAW"
-              ROOTFS_FILE="$(basename "$COMP")"
+              if [ -z "$COMP" ]; then
+                # 压缩后仍超 2GiB：分割上传（GitHub release 单文件 2GiB 上限），
+                # 本地 cat *.part 合并后刷入
+                echo "::notice::rootfs $VER compressed still >= 2GiB, splitting raw"
+                rm -f "${ROOTFS_RAW}.xz" "${ROOTFS_RAW}.gz"
+                split -b 1900M -d -a 2 "$ROOTFS_RAW" "${ROOTFS_RAW}.part"
+                rm -f "$ROOTFS_RAW"
+                ROOTFS_FILE="${ROOTFS_RAW}.part00"
+              else
+                rm -f "$ROOTFS_RAW"
+                ROOTFS_FILE="$(basename "$COMP")"
+              fi
             fi
             echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
 
@@ -547,7 +564,7 @@ jobs:
             - `boot.img`：FIT 镜像（内核 Image + dtb，刷 boot 分区，两版共用）
             - `ubuntu-24.04-server-rk3588-evb4-rootfs.img`：noble rootfs
             - `ubuntu-26.04-server-rk3588-evb4-rootfs.img`：resolute rootfs
-            - （超 2GiB 的 rootfs 自动带 `.xz`/`.gz` 后缀，刷前解压）
+            - （超 2GiB 的 rootfs 自动压缩为 `.xz`/`.gz`；压缩后仍超则分割为 `.part00`/`.part01`，本地 `cat *.part > rootfs.img` 合并后刷入）
             - `u-boot.itb` / `idbloader.img`：U-Boot（uboot 分区）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式工具镜像
 
@@ -558,4 +575,4 @@ jobs:
             boot.img → boot 分区
             ubuntu-24.04-server-rk3588-evb4-rootfs.img → rootfs/userdata 分区
             ```
-            rootfs 24.04 / 26.04 二选一。若资产为 `.xz` / `.gz`，先 `xz -d` / `gzip -d` 解压再刷入。首次启动自动把 rootfs 分区扩容到最大。
+            rootfs 24.04 / 26.04 二选一。若资产为 `.xz` / `.gz`，先 `xz -d` / `gzip -d` 解压再刷入；若为 `.part00`/`.part01` 分片，先 `cat *.part > rootfs.img` 合并再刷入。首次启动自动把 rootfs 分区扩容到最大。
