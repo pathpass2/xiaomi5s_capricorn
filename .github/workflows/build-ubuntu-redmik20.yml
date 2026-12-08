@@ -515,7 +515,7 @@ jobs:
           # 每个屏变体各打一个 boot.img（各自激活自己的 dtb）
           for pair in "visionox:$BOOT_BUILD" "samsung:$BOOT_BUILD_SAMSUNG"; do
             panel="${pair%%:*}"; build="${pair#*:}"
-            dd if=/dev/zero of="$A/boot-$panel.img" bs=1M count=512
+            dd if=/dev/zero of="$A/boot-$panel.img" bs=1M count=256
             mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$A/boot-$panel.img"
             mkdir -p "$RUNNER_TEMP/boot-mnt"
             sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$A/boot-$panel.img" "$RUNNER_TEMP/boot-mnt"
