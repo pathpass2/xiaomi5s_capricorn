@@ -193,7 +193,7 @@ jobs:
           cp -a fw/usr/lib/firmware/. "$RUNNER_TEMP/firmware/"
           echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
 
-      - name: Assemble boot staging dir
+      - name: Assemble boot staging dir (visionox + samsung)
         run: |
           set -euxo pipefail
           BUILD="$RUNNER_TEMP/bootbuild"
@@ -206,8 +206,20 @@ jobs:
           cp "$GITHUB_WORKSPACE/k20-assets/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
+          # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
+          BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
+          rm -rf "$BUILD_S"
+          cp -a "$BUILD" "$BUILD_S"
+          sed -i -E \
+            -e 's|^#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|' \
+            -e 's|^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|' \
+            "$BUILD_S/boot/loader/entries/pmos.conf"
+          grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb" "$BUILD_S/boot/loader/entries/pmos.conf"
+          grep -qE "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb" "$BUILD_S/boot/loader/entries/pmos.conf" && exit 1 || true
           echo "BOOT_BUILD=$BUILD" >> "$GITHUB_ENV"
-          echo "===== boot tree ====="; find "$BUILD/boot" -type f | sort
+          echo "BOOT_BUILD_SAMSUNG=$BUILD_S" >> "$GITHUB_ENV"
+          echo "===== visionox boot tree ====="; find "$BUILD/boot" -type f | sort
+          echo "===== samsung pmos.conf ====="; cat "$BUILD_S/boot/loader/entries/pmos.conf"
 
       - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
         env:
@@ -494,25 +506,32 @@ jobs:
 
           df -h "$MNT" 2>/dev/null || true
 
-      - name: Finalize boot.img
+      - name: Finalize boot.img (visionox + samsung)
         run: |
           set -euxo pipefail
           A="$RUNNER_TEMP/assets"; mkdir -p "$A"
           cp "$KERNEL_SRC/System.map" "$BOOT_BUILD/boot/System.map" 2>/dev/null || true
           cp "$KERNEL_SRC/.config" "$BOOT_BUILD/boot/config" 2>/dev/null || true
-          dd if=/dev/zero of="$A/boot.img" bs=1M count=512
-          mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$A/boot.img"
-          mkdir -p "$RUNNER_TEMP/boot-mnt"
-          sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$A/boot.img" "$RUNNER_TEMP/boot-mnt"
-          cp -a "$BOOT_BUILD/boot/." "$RUNNER_TEMP/boot-mnt/"
-          sync
-          sudo umount "$RUNNER_TEMP/boot-mnt"
-          sudo mkdir -p /tmp/bootverify
-          sudo mount -o loop,ro "$A/boot.img" /tmp/bootverify
-          sudo cat /tmp/bootverify/loader/entries/pmos.conf
-          sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
-          sudo umount /tmp/bootverify
-          ls -lh "$A/boot.img"
+          # 每个屏变体各打一个 boot.img（各自激活自己的 dtb）
+          for pair in "visionox:$BOOT_BUILD" "samsung:$BOOT_BUILD_SAMSUNG"; do
+            panel="${pair%%:*}"; build="${pair#*:}"
+            dd if=/dev/zero of="$A/boot-$panel.img" bs=1M count=512
+            mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$A/boot-$panel.img"
+            mkdir -p "$RUNNER_TEMP/boot-mnt"
+            sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$A/boot-$panel.img" "$RUNNER_TEMP/boot-mnt"
+            cp -a "$build/boot/." "$RUNNER_TEMP/boot-mnt/"
+            sync
+            sudo umount "$RUNNER_TEMP/boot-mnt"
+            sudo mkdir -p /tmp/bootverify
+            sudo mount -o loop,ro "$A/boot-$panel.img" /tmp/bootverify
+            sudo cat /tmp/bootverify/loader/entries/pmos.conf
+            sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
+            sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
+              /tmp/bootverify/loader/entries/pmos.conf
+            sudo umount /tmp/bootverify
+            rm -rf /tmp/bootverify
+          done
+          ls -lh "$A"/boot-*.img
 
       - name: Verify and package images
         run: |
@@ -521,8 +540,9 @@ jobs:
           OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
           # 两个 rootfs 镜像各自过一遍 e2fsck（root.img 已在上一步打包，这里只验证存在）
           ls -lh "$OUT"/ubuntu-*-server-sm7150-davinci-rootfs.img* || true
-          cp "$RUNNER_TEMP/assets/boot.img" "$OUT/boot-sm7150-davinci-visionox.img"
           for panel in visionox samsung; do
+            cp "$RUNNER_TEMP/assets/boot-$panel.img" \
+               "$OUT/boot-sm7150-davinci-$panel.img"
             cp "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img" \
                "$OUT/u-boot-sm7150-xiaomi-davinci-$panel.img"
           done
@@ -532,13 +552,12 @@ jobs:
           U-Boot: sm7150-mainline/u-boot (源码编译, visionox + samsung, 两版共用)
           rootfs UUID: $ROOT_UUID (与 boot.img 的 pmos.conf 一致)
 
-          刷机 (fastboot, U-Boot 默认 USB device 模式):
+          刷机 (fastboot, U-Boot 默认 USB device 模式, 按屏选对应镜像):
             fastboot erase dtbo
-            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
-            fastboot flash cache boot-sm7150-davinci-visionox.img
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+            fastboot flash cache boot-sm7150-davinci-<屏>.img
             fastboot flash userdata <选一个 rootfs 镜像, 见下>
             fastboot reboot
-          三星屏: 把第 2 行换成 u-boot-sm7150-xiaomi-davinci-samsung.img
             rootfs（按构建所选版本）:
               ubuntu-24.04-server-sm7150-davinci-rootfs.img   (noble)
               ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)
@@ -570,21 +589,20 @@ jobs:
             | 构建时间 | ${{ env.STAMP }} CST |
 
             **资产说明**
-            - `boot-sm7150-davinci-visionox.img`：boot 分区镜像（两版共用）
+            - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区镜像（systemd-boot FAT，按屏分两份，各自激活自己的 dtb）
             - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：两个 U-Boot 镜像
             - `ubuntu-24.04-server-sm7150-davinci-rootfs.img`：noble rootfs
             - `ubuntu-26.04-server-sm7150-davinci-rootfs.img`：resolute rootfs
             - （超 2GiB 的 rootfs 自动带 `.xz`/`.gz` 后缀，刷前解压）
 
-            刷机顺序（默认维信诺屏）：
+            刷机顺序（按屏选对应镜像，visionox = 维信诺屏 / samsung = 三星屏）：
             ```
             fastboot erase dtbo
-            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
-            fastboot flash cache boot-sm7150-davinci-visionox.img
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+            fastboot flash cache boot-sm7150-davinci-<屏>.img
             fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
             ```
-            三星屏：把第 2 行换成 `u-boot-sm7150-xiaomi-davinci-samsung.img`。
             rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
 
             已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
