@@ -251,11 +251,11 @@ jobs:
             openssh-server openssh-client \
             network-manager wpasupplicant wireless-regdb rfkill iw \
             bluez bluez-tools bluetooth \
-            linux-firmware linux-base kmod \
+            linux-firmware linux-base kmod initramfs-tools \
             usbutils i2c-tools ethtool net-tools iputils-ping \
             systemd-timesyncd zram-tools htop fdisk \
             cloud-guest-utils \
-            git pkg-config libudev-dev
+            build-essential git pkg-config libudev-dev
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
@@ -267,38 +267,18 @@ jobs:
           # 服务器不需要的大栈：摄像头/编解码/GPU 显示/NPU/音频
           # 保留：WiFi / 蓝牙 / USB / 网口 / Type-C / 存储 / 时钟等基础功能
           M=/lib/modules/$KVER/kernel
-          rm -rf "$M/drivers/media" "$M/drivers/gpu" \
-                 "$M/drivers/accel" "$M/drivers/staging" \
-                 "$M/drivers/ata" "$M/drivers/ide" "$M/drivers/md" \
-                 "$M/drivers/target" "$M/drivers/nfc" "$M/drivers/w1" \
-                 "$M/drivers/xen" "$M/drivers/vlynq" "$M/drivers/parport" \
-                 "$M/drivers/pcmcia" "$M/drivers/rapidio" "$M/drivers/edac" \
-                 "$M/drivers/message" "$M/drivers/platform/x86" 2>/dev/null || true
-          # 以太网只留 rockchip（rk_gmac），其他厂商用不上
-          find "$M/drivers/net/ethernet" -mindepth 1 -maxdepth 1 ! -name rockchip \
-            -exec rm -rf {} + 2>/dev/null || true
-          # 音频只留 rockchip（其他 SoC 的音频栈用不上；rockchip 的要保留）
-          find "$M/sound/soc" -mindepth 1 -maxdepth 1 ! -name rockchip \
-            -exec rm -rf {} + 2>/dev/null || true
-          # 文档 / 手册 / 多余语言（只留 zh_CN）
+          rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
+                 "$M/drivers/accel" "$M/drivers/staging/rk-npu" \
+                 "$M/sound/soc/rockchip" 2>/dev/null || true
+          # 文档 / 手册 / 多余语言
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
-          find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' -exec rm -rf {} + 2>/dev/null || true
+          find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
           # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
           cd /lib/firmware
-          for d in intel amd radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic \
-                   tigon marvell qed rainbow sixwide broadcom-hcpnect \
-                   netronome nvidia qualcomm-graphics qualcomm-misc qualcomm-wireless \
-                   qualcomm-audio-coffee-pie; do
+          for d in intel radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
             rm -rf "$d" 2>/dev/null || true
           done
           depmod -a "$KVER" || true
-          # 字体精简：服务器只需要 DejaVu 基础字体（Noto CJK 等大字体包 ~100MB+）
-          find /usr/share/fonts -mindepth 1 -maxdepth 1 ! -name dejavu -exec rm -rf {} + 2>/dev/null || true
-          fc-cache -f >/dev/null 2>&1 || true
-          # 小众网络协议栈（AX25/ROSE/IRDA/X25/DCCP 等，服务器用不到）
-          M2=/lib/modules/$KVER/kernel/net
-          rm -rf "$M2/ax25" "$M2/rose" "$M2/irda" "$M2/netrom" "$M2/x25" "$M2/dccp" \
-               "$M2/key" "$M2/phonet" "$M2/rose" 2>/dev/null || true
 
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
@@ -393,15 +373,17 @@ jobs:
           enable bluetooth.service
           PRESET
 
-          # 不生成 initramfs：主线 FIT 引导（kernel+dtb）不需要 initrd，
-          # 省掉 initrd.img + initramfs-tools 的体积
+          echo "=========== initramfs ==========="
+          sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          update-initramfs -c -k "$KVER"
+
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
           rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
           rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
           echo "=========== 断言 ==========="
-          for f in /lib/modules/"$KVER"; do
+          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
           for p in snapd cloud-init; do
@@ -490,18 +472,9 @@ jobs:
                 gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
                   [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
               fi
-              if [ -z "$COMP" ]; then
-                # 压缩后仍超 2GiB：分割上传（GitHub release 单文件 2GiB 上限），
-                # 本地 cat *.part 合并后刷入
-                echo "::notice::rootfs $VER compressed still >= 2GiB, splitting raw"
-                rm -f "${ROOTFS_RAW}.xz" "${ROOTFS_RAW}.gz"
-                split -b 1900M -d -a 2 "$ROOTFS_RAW" "${ROOTFS_RAW}.part"
-                rm -f "$ROOTFS_RAW"
-                ROOTFS_FILE="${ROOTFS_RAW}.part00"
-              else
-                rm -f "$ROOTFS_RAW"
-                ROOTFS_FILE="$(basename "$COMP")"
-              fi
+              [ -n "$COMP" ] || { echo "::error::compressed rootfs $VER still >= 2GiB"; exit 1; }
+              rm -f "$ROOTFS_RAW"
+              ROOTFS_FILE="$(basename "$COMP")"
             fi
             echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
 
