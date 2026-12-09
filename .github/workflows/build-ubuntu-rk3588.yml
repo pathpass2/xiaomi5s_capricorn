@@ -137,7 +137,10 @@ jobs:
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            vmlinux Image dtbs modules
+            vmlinux Image modules
+          # 只编译目标板的 dtb：主线 px30 设备树引用缺失头文件会让 make dtbs 整体失败
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            rockchip/rk3588-evb4-lpddr4-v10.dtb
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
@@ -176,7 +179,7 @@ jobs:
           mkdir -p "$STAGE/dtb/rockchip"
           # armbian boot.scr 加载 /Image（不是 vmlinuz）
           cp "$KERNEL_SRC/arch/arm64/boot/Image" "$STAGE/Image"
-          cp "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/"*.dtb "$STAGE/dtb/rockchip/"
+          cp "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb" "$STAGE/dtb/rockchip/"
           echo "BOOT_STAGE=$STAGE" >> "$GITHUB_ENV"
           ls -lh "$STAGE/Image"; ls "$STAGE/dtb/rockchip/" | head
 
