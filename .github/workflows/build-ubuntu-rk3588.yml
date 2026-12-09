@@ -440,7 +440,7 @@ jobs:
             sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
 
             # 记录实际 rootfs 用量（KiB），最终镜像按此 + 余量决定大小
-            USED_KIB=$(sudo du -sk --exclude=/proc --exclude=/sys --exclude=/dev "$MNT" | awk '{print $1}')
+            USED_KIB=$(sudo du -sk --exclude=/proc --exclude=/sys --exclude=/dev "$MNT" 2>/dev/null | awk '{print $1}' || true)
             KEY=$(echo "$VER" | tr '.' '_')
             echo "ROOTFS_KIB_${KEY}=$USED_KIB" >> "$GITHUB_ENV"
             echo "::notice::rootfs $VER used $((USED_KIB/1024)) MiB"
