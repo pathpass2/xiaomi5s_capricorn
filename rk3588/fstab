@@ -1,0 +1,3 @@
+# /etc/fstab — 与镜像分区 UUID 对应
+UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8 /      ext4 defaults,noatime 0 1
+UUID=b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31 /boot  ext4 defaults,noatime 0 2
