@@ -1,0 +1,17 @@
+verbosity=7
+bootlogo=true
+fdtfile=rockchip/rk3588-evb4-lpddr4-v10.dtb
+rootdev=UUID=ab96bb2f-0bd0-4bfc-9b7b-7f67c4e60d6e
+rootfstype=ext4
+rootflags=rw,errors=remount-ro
+console=serial
+consoleargs=console=ttyS2,1500000
+docker_optimizations=on
+earlycon=on
+earlyconargs=earlycon=uart8250,mmio32,0xfeb50000
+extraargs=rw rootwait
+extraboardargs=net.ifnames=0 max_loop=128
+overlay_prefix=rk3588
+overlays=
+user_overlays=
+usbstoragequirks=0x2537:0x1066:u,0x2537:0x1068:u
