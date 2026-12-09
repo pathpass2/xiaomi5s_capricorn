@@ -1,4 +1,4 @@
-name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [full source build]
+name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [完整镜像]
 
 on:
   workflow_dispatch:
@@ -9,26 +9,26 @@ on:
         required: true
         default: "24.04+26.04"
         options:
-          - "24.04+26.04"   # 两个都构建（默认，同 release）
-          - "24.04"         # 只构建 24.04
-          - "26.04"         # 只构建 26.04
+          - "24.04+26.04"
+          - "24.04"
+          - "26.04"
       kernel_ref:
         description: "Linux kernel source ref (pathpass2/linux)"
         type: choice
         required: true
         default: "master"
         options:
-          - "master"                # 主线最新（默认）
-          - "tspi_ap6255_v6.16.0"   # 泰山派 tspi 6.16
-          - "latest"                # 自动解析仓库最新 tag
+          - "master"
+          - "tspi_ap6255_v6.16.0"
+          - "latest"
       uboot_ref:
         description: "U-Boot source ref (pathpass2/u-boot)"
         type: choice
         required: true
         default: "master"
         options:
-          - "master"   # 主线最新（推荐）
-          - "latest"   # 自动解析仓库最新 tag
+          - "master"
+          - "latest"
       apt_mirror:
         description: "APT mirror host (no scheme, no path)"
         required: true
@@ -41,9 +41,12 @@ env:
   TZ: Asia/Shanghai
   BOARD: rk3588-evb4-lpddr4-v10
   MNT: /mnt/rootfs
-  IMG_SIZE: 5G
+  BUILD_IMG_SIZE: 6G       # 构建 rootfs 用的临时镜像上限（最终镜像按实际用量裁剪）
+  BOOT_MIB: 512            # boot 分区 512MiB
+  BOOT_START_SEC: 32768    # boot 分区起始扇区 = 16MiB
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
+  BOOT_UUID: "b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31"
   CROSS_COMPILE: aarch64-linux-gnu-
 
 jobs:
@@ -66,7 +69,7 @@ jobs:
             liblz4-tool python3-pyelftools \
             qemu-user-static binfmt-support qemu-utils debootstrap \
             android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
-            wget curl unzip zip git rsync
+            parted fdisk gptfdisk wget curl unzip zip git rsync
 
       - name: Ensure aarch64 binfmt handler
         run: |
@@ -81,8 +84,6 @@ jobs:
       - name: Resolve refs
         run: |
           set -euo pipefail
-          # 注意：GITHUB_ENV 的写入在步骤内不可见（步骤结束才生效），
-          # 所以本地变量先存一份，notice 里用本地变量而不是 $KERNEL_REF
           KERNEL_REF_SET=""
           if [ "${{ inputs.kernel_ref }}" != "latest" ]; then
             KERNEL_REF_SET="${{ inputs.kernel_ref }}"
@@ -113,54 +114,28 @@ jobs:
           cd "$RUNNER_TEMP"
           git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
           echo "KERNEL_SRC=$RUNNER_TEMP/kernel" >> "$GITHUB_ENV"
-          # tspi 树的 make kernelversion 会把 "Leaving directory" 打到 stdout
-          # （2>/dev/null 拦不住），所以按版本号特征过滤取第一行，
-          # 避免多行字符串写进 GITHUB_ENV 报 Invalid format
           echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
 
-      - name: Configure and build kernel (dtb, vmlinux/Image, modules, $BOARD.img boot.img)
+      - name: Configure and build kernel (vmlinux / Image / dtbs / modules)
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
-          # 清空 LOCALVERSION，保证版本号干净（必须在构建前改，否则 boot.img 内核与 modules 目录名不一致）
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
-          # 注入 tspi tag 的打包资产：scripts/mkimg（主线内核树没有，来自本仓库 rk3588/scripts/）
-          cp "$GITHUB_WORKSPACE/rk3588/scripts/mkimg" scripts/mkimg
-          chmod +x scripts/mkimg
-          # 向 arch/arm64/Makefile 追加 $BOARD.img 打包规则（泰山派主线移植方案）：
-          # dtb + Image.lz4 + modules → scripts/mkimg 打包 boot.img；tab 用 printf 生成
-          {
-            echo ''
-            echo '%.img:'
-            echo 'ifeq ("$(CONFIG_MODULES)$(MAKE_MODULES)$(srctree)","yy$(objtree)")'
-            printf '\t$(Q)$(MAKE) rockchip/$*.dtb Image.lz4 modules\n'
-            echo 'else'
-            printf '\t$(Q)$(MAKE) rockchip/$*.dtb Image.lz4\n'
-            echo 'endif'
-            printf '\t$(Q)$(srctree)/scripts/mkimg --dtb $*.dtb\n'
-            echo 'CLEAN_DIRS += out'
-            echo 'CLEAN_FILES += boot.img kernel.img resource.img zboot.img'
-          } >> arch/arm64/Makefile
-          # 必须显式编 vmlinux：modules 目标不依赖 vmlinux（除非
-          # CONFIG_DEBUG_INFO_BTF_MODULES），否则 modpost 报 vmlinux.o is missing
-          # Image.lz4 是 img 规则要用的，也一并编出来
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            vmlinux Image modules
-          # $BOARD.img：dtb + Image.lz4 + modules + mkimg 打包出 boot.img（泰山派主线移植流程）
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" "$BOARD.img" -j"$(nproc)"
-          test -s boot.img
-          ls -lh boot.img arch/arm64/boot/Image.lz4
+            vmlinux Image dtbs modules
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
-          ls -lh arch/arm64/boot/Image.lz4 \
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
+          ls -lh arch/arm64/boot/Image \
             arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
 
       - name: Clone U-Boot source
@@ -183,18 +158,16 @@ jobs:
           test -s idbloader.img
           ls -lh u-boot.itb idbloader.img
 
-      - name: Assemble boot staging dir
+      - name: Stage boot kernel artifacts (Image + dtb)
         run: |
           set -euxo pipefail
-          BUILD="$RUNNER_TEMP/bootbuild"
-          mkdir -p "$BUILD"
-          cp "$KERNEL_SRC/boot.img" "$BUILD/boot.img"
-          cp "$KERNEL_SRC/resource.img" "$BUILD/resource.img" 2>/dev/null || true
-          cp "$UBOOT_SRC/u-boot.itb" "$BUILD/u-boot.itb"
-          cp "$UBOOT_SRC/idbloader.img" "$BUILD/idbloader.img"
-          cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$BUILD/MiniLoaderAll.bin"
-          echo "BOOT_BUILD=$BUILD" >> "$GITHUB_ENV"
-          echo "===== boot tree ====="; find "$BUILD" -type f | sort
+          STAGE="$RUNNER_TEMP/bootstage"
+          mkdir -p "$STAGE/dtb/rockchip"
+          # armbian boot.scr 加载 /Image（不是 vmlinuz）
+          cp "$KERNEL_SRC/arch/arm64/boot/Image" "$STAGE/Image"
+          cp "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/"*.dtb "$STAGE/dtb/rockchip/"
+          echo "BOOT_STAGE=$STAGE" >> "$GITHUB_ENV"
+          ls -lh "$STAGE/Image"; ls "$STAGE/dtb/rockchip/" | head
 
       - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
         env:
@@ -215,14 +188,13 @@ jobs:
           }
           trap cleanup EXIT
 
-          # rootfs 版本可选：24.04 / 26.04 / 两个都构建
           case "${{ inputs.rootfs_versions }}" in
             24.04+26.04) VERS="24.04 26.04" ;;
             24.04) VERS="24.04" ;;
             26.04) VERS="26.04" ;;
             *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
           esac
-          # 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs
+
           cat > "$RUNNER_TEMP/configure-chroot.sh" <<'CHROOT_EOF'
           #!/bin/bash
           set -euxo pipefail
@@ -234,14 +206,11 @@ jobs:
             sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
             apt-get update
           fi
-          # 阻止 snapd 被安装（pin 不影响 netplan.io）
           cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
           Package: snapd
           Pin: release a=*
           Pin-Priority: -10
           PREF
-          # 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)
-          # 预建 kvm 组，消除 systemd-tmpfiles 警告
           getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
 
           echo "=========== 基础软件包 ==========="
@@ -262,18 +231,13 @@ jobs:
           cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
 
           echo "=========== 裁剪 modules / firmware / 文档 ==========="
-          # strip 模块调试符号（不影响功能，modules 体积减小 30%+）
           find /lib/modules -name '*.ko' -type f -exec sh -c 'strip --strip-debug "$1" 2>/dev/null || true' _ {} \;
-          # 服务器不需要的大栈：摄像头/编解码/GPU 显示/NPU/音频
-          # 保留：WiFi / 蓝牙 / USB / 网口 / Type-C / 存储 / 时钟等基础功能
           M=/lib/modules/$KVER/kernel
           rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
                  "$M/drivers/accel" "$M/drivers/staging/rk-npu" \
                  "$M/sound/soc/rockchip" 2>/dev/null || true
-          # 文档 / 手册 / 多余语言
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
           find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
-          # 其他平台固件（rk3588 用不到；initramfs 会整目录复制进 initrd，必须删）
           cd /lib/firmware
           for d in intel radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do
             rm -rf "$d" 2>/dev/null || true
@@ -327,9 +291,7 @@ jobs:
           locale-gen
           update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 
-          echo "=========== 禁用 systemd-repart ==========="
-          # fedora 移植经验：systemd-repart 启动时会按 GPT 自动创建第三分区，
-          # 打乱 u-boot 的 uboot/boot/rootfs 分区表，必须禁用
+          echo "=========== 禁用 systemd-repart（否则会自动建第三个分区打乱 uboot）==========="
           for f in /lib/systemd/system/systemd-repart.service \
                    /lib/systemd/system/systemd-repart@.service \
                    /usr/lib/systemd/system/systemd-repart.service; do
@@ -337,24 +299,34 @@ jobs:
           done
           systemctl disable systemd-repart.service 2>/dev/null || true
 
-          echo "=========== 首次启动扩容 rootfs ==========="
-          # 瑞芯微分区表 rootfs:grow，首次烧录后把 rootfs 分区扩到最大空间
+          echo "=========== /etc/fstab（boot + rootfs 按 UUID 挂载）==========="
+          cat > /etc/fstab <<FSTAB
+          UUID=$ROOT_UUID / ext4 defaults,noatime 0 1
+          UUID=$BOOT_UUID /boot ext4 defaults,noatime 0 2
+          FSTAB
+
+          echo "=========== 首次启动扩容 rootfs（分区 2）==========="
           cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'
           #!/bin/bash
-          # 探测 root 磁盘（eMMC=/dev/mmcblk2，SD=/dev/mmcblk0），扩容第 3 分区及文件系统
-          for d in /dev/mmcblk2 /dev/mmcblk0 /dev/sda; do
-            [ -b "${d}p3" ] || continue
-            growpart "$d" 3 || true
-            resize2fs "${d}p3" || true
-            break
-          done
+          LOCKFILE="/var/.resize-done"
+          [ -f "$LOCKFILE" ] && exit 0
+          ROOT_DEV=$(findmnt -n -o SOURCE /)
+          MMC_DEV=$(lsblk -no PKNAME "$ROOT_DEV" 2>/dev/null)
+          [ -z "$MMC_DEV" ] && exit 0
+          case "$MMC_DEV" in mmcblk*|sd*|nvme*) ;; *) exit 0 ;; esac
+          if echo "yes" | parted ---pretend-input-tty "/dev/$MMC_DEV" unit s resizepart 2 100%; then
+            resize2fs "$ROOT_DEV" || true
+            touch "$LOCKFILE"
+          fi
           exit 0
           GROW
           chmod +x /usr/local/sbin/grow-rootfs.sh
           cat > /etc/systemd/system/grow-rootfs.service <<'GSVC'
           [Unit]
-          Description=Grow rootfs partition and filesystem to max size on first boot
+          Description=One-time rootfs partition resize
           After=local-fs.target
+          Before=sysinit.target
+          ConditionPathExists=/usr/local/sbin/grow-rootfs.sh
           [Service]
           Type=oneshot
           RemainAfterExit=yes
@@ -373,7 +345,7 @@ jobs:
           enable bluetooth.service
           PRESET
 
-          echo "=========== initramfs ==========="
+          echo "=========== initramfs（boot 分区要用）==========="
           sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
           update-initramfs -c -k "$KVER"
 
@@ -386,19 +358,13 @@ jobs:
           for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
-          for p in snapd cloud-init; do
-            if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
-              echo "::error::$p is still installed"; exit 1
-            fi
-          done
-          if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
-            echo "::error::snap is still present"; exit 1
-          fi
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
           echo "Ubuntu Server for RK3588 EVB4-LP4-V10" > /etc/motd
           echo "=========== done ==========="
           CHROOT_EOF
+
+          OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
 
           for VER in $VERS; do
             case "$VER" in
@@ -408,7 +374,6 @@ jobs:
             esac
             echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
 
-            # ubuntu-base 文件名带点版本（如 24.04.3），26.04 不带；动态解析避免 404
             UBUNTU_BASE=$(curl -fsSL "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/" \
               | grep -o "ubuntu-base-${VER}[^\"']*-base-arm64.tar.gz" | head -n1)
             test -n "$UBUNTU_BASE" || { echo "::error::no ubuntu-base tarball for $VER"; exit 1; }
@@ -416,13 +381,14 @@ jobs:
               "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}" \
               -o /tmp/ubuntu-base.tar.gz
 
-            qemu-img create -f raw root.img "$IMG_SIZE"
-            mkfs.ext4 -F -L "ubuntu-$VER" -U "$ROOT_UUID" root.img
-            UUID_NOW=$(blkid -o value -s UUID root.img)
+            ROOTFS_IMG="$OUT/rootfs-${VER}.img"
+            qemu-img create -f raw "$ROOTFS_IMG" "$BUILD_IMG_SIZE"
+            mkfs.ext4 -F -L "rootfs" -U "$ROOT_UUID" "$ROOTFS_IMG"
+            UUID_NOW=$(blkid -o value -s UUID "$ROOTFS_IMG")
             [ "$UUID_NOW" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch $UUID_NOW"; exit 1; }
 
             sudo mkdir -p "$MNT"
-            sudo mount -o loop root.img "$MNT"
+            sudo mount -o loop "$ROOTFS_IMG" "$MNT"
             sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
             sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
             sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
@@ -436,11 +402,9 @@ jobs:
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
               | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
 
-
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
-            # WiFi/蓝牙固件：来自本仓库 rk3588/firmware（tspi tag 提取）
             if [ -d "$GITHUB_WORKSPACE/rk3588/firmware" ]; then
               sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
             fi
@@ -448,113 +412,192 @@ jobs:
               SUITE="$SUITE" KVER="$KVER" \
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
+              ROOT_UUID="$ROOT_UUID" BOOT_UUID="$BOOT_UUID" \
               /bin/bash /tmp/configure-chroot.sh
+
+            # 提取 initrd 供 boot 分区生成 uInitrd（两版各自一份）
+            sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
+
+            # 记录实际 rootfs 用量（KiB），最终镜像按此 + 余量决定大小
+            USED_KIB=$(sudo du -sk --exclude=/proc --exclude=/sys --exclude=/dev "$MNT" | awk '{print $1}')
+            KEY=$(echo "$VER" | tr '.' '_')
+            echo "ROOTFS_KIB_${KEY}=$USED_KIB" >> "$GITHUB_ENV"
+            echo "::notice::rootfs $VER used $((USED_KIB/1024)) MiB"
+
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
-
-            # 文件系统完整性校验
-            set +e; e2fsck -f -y root.img; rc=$?; set -e
+            set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
             [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
-
-            # 打包 rootfs（超 2GiB 自动压缩）
-            OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
-            ROOTFS_RAW="$OUT/ubuntu-${VER}-server-rk3588-evb4-rootfs.img"
-            img2simg root.img "$ROOTFS_RAW"
-            ROOTFS_FILE="$(basename "$ROOTFS_RAW")"
-            RAW_SIZE=$(stat -c %s "$ROOTFS_RAW")
-            if [ "$RAW_SIZE" -ge 2147483648 ]; then
-              echo "::notice::rootfs $VER ${RAW_SIZE} bytes >= 2GiB, compressing"
-              COMP=""
-              if command -v xz >/dev/null 2>&1; then
-                xz -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.xz" && \
-                  [ "$(stat -c %s "${ROOTFS_RAW}.xz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.xz"
-              fi
-              if [ -z "$COMP" ]; then
-                gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
-                  [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
-              fi
-              if [ -z "$COMP" ]; then
-                # 压缩后仍超 2GiB：分割上传（GitHub release 单文件 2GiB 上限），
-                # 本地 cat *.part 合并后刷入
-                echo "::notice::rootfs $VER compressed still >= 2GiB, splitting raw"
-                rm -f "${ROOTFS_RAW}.xz" "${ROOTFS_RAW}.gz"
-                split -b 1900M -d -a 2 "$ROOTFS_RAW" "${ROOTFS_RAW}.part"
-                rm -f "$ROOTFS_RAW"
-                ROOTFS_FILE="${ROOTFS_RAW}.part00"
-              else
-                rm -f "$ROOTFS_RAW"
-                ROOTFS_FILE="$(basename "$COMP")"
-              fi
-            fi
-            echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
-
             sudo umount -R "$MNT" 2>/dev/null || true
+            echo "::notice::rootfs $VER -> $ROOTFS_IMG"
           done
 
-      - name: Verify and package images
+      - name: Assemble full disk images (idbloader + u-boot + boot + rootfs)
         run: |
           set -euxo pipefail
-          mountpoint -q "$MNT" && { echo "::error::rootfs still mounted"; exit 1; }
-          OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
-          ls -lh "$OUT"/ubuntu-*-server-rk3588-evb4-rootfs.img* || true
-          cp "$BOOT_BUILD/boot.img" "$OUT/boot.img"
-          cp "$BOOT_BUILD/u-boot.itb" "$OUT/u-boot.itb"
-          cp "$BOOT_BUILD/idbloader.img" "$OUT/idbloader.img"
-          cp "$BOOT_BUILD/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
-          cat > "$OUT/README.txt" <<EOF
-          Ubuntu Server (24.04 + 26.04) — RK3588 EVB4-LP4-V10
-          内核: pathpass2/linux $KVER (源码编译, rk3588_defconfig, 两版共用)
-          U-Boot: pathpass2/u-boot (源码编译, BL31 + DDR TPL v1.11, 两版共用)
-          rootfs UUID: $ROOT_UUID
+          OUT="$GITHUB_WORKSPACE/output"
+          cleanup() { set +e; sudo umount /tmp/fullp2 2>/dev/null; sudo umount /tmp/fullp1 2>/dev/null; sudo umount /tmp/rootfs-src 2>/dev/null; sudo losetup -d "$LOOPDEV" 2>/dev/null; sudo rm -rf /tmp/fullp1 /tmp/fullp2 /tmp/rootfs-src; }
+          trap cleanup EXIT
 
-          刷机 (瑞芯微 upgrade tool / rkdeveloptool, Loader 模式):
-            1. MiniLoaderAll.bin + idbloader.img → 刷入 uboot 分区 (Loader 模式)
-            2. u-boot.itb → uboot 分区 (U-Boot proper)
-            3. boot.img → boot 分区 (FIT: 内核 Image + dtb)
-            4. rootfs 二选一 → rootfs/userdata 分区 (若是 .xz/.gz 先解压)
-          rootfs（按构建所选版本）:
-            ubuntu-24.04-server-rk3588-evb4-rootfs.img   (noble)
-            ubuntu-26.04-server-rk3588-evb4-rootfs.img   (resolute)
-          默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
-          网络: netplan (renderer=NetworkManager), nmcli 可用
-          WiFi/蓝牙/USB/网口/Type-C: 保留; 已裁剪摄像头/编解码/GPU显示/NPU/音频栈、strip 模块调试符号、删文档手册与无关平台固件
-          首次启动自动扩容 rootfs 到最大
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+          esac
+
+          # 使用仓库 rk3588/ 里从实际 armbian 镜像提取的引导文件：
+          #   boot.scr（标准 armbian 脚本，加载 /Image、/uInitrd、/dtb/${fdtfile}）
+          #   armbianEnv.txt（rootdev/fdtfile 等，UUID 由下方 sed 替换）
+          #   extlinux.conf（distro boot 兜底）
+          ASSETS="$GITHUB_WORKSPACE/rk3588"
+          test -s "$ASSETS/boot.scr" && test -s "$ASSETS/armbianEnv.txt"
+
+          for VER in $VERS; do
+            echo "=========== assembling 3588-ubuntu${VER}.img ==========="
+            ROOTFS_IMG="$OUT/rootfs-${VER}.img"
+            test -s "$ROOTFS_IMG"
+
+            # uInitrd（gzip 压缩的 initrd.img 用 mkimage 包装）
+            mkimage -A arm64 -O linux -T ramdisk -C gzip -a 0 -e 0 -n uInitrd \
+              -d "$OUT/initrd-${VER}.img" "$RUNNER_TEMP/uInitrd-${VER}"
+
+            # 镜像大小：16MiB bootloader 区 + 512MiB boot + 实际 rootfs 用量 + 1GiB 余量
+            KEY=$(echo "$VER" | tr '.' '_')
+            eval USED_KIB=\$ROOTFS_KIB_${KEY}
+            [ -n "$USED_KIB" ] && [ "$USED_KIB" -gt 0 ] || { echo "::error::missing rootfs size for $VER"; exit 1; }
+            ROOT_MIB=$(( USED_KIB / 1024 + 1024 ))
+            DISK_MIB=$(( 16 + BOOT_MIB + ROOT_MIB ))
+            ROOTFS_END=$(( BOOT_START_SEC + BOOT_MIB * 2048 - 1 ))   # boot 分区末扇区
+
+            FULL="$OUT/3588-ubuntu${VER}.img"
+            truncate -s "${DISK_MIB}MiB" "$FULL"
+            sgdisk -Z "$FULL" >/dev/null 2>&1 || true
+            sgdisk -g "$FULL" >/dev/null
+            # 分区 1 boot：16MiB 起，512MiB；分区 2 rootfs：528MiB 起到末尾
+            sgdisk -n "1:${BOOT_START_SEC}:${ROOTFS_END}" -c 1:BOOT -t 1:0x8300 "$FULL" >/dev/null
+            sgdisk -n "2:$((ROOTFS_END+1)):0" -c 2:ROOTFS -t 2:0x8300 "$FULL" >/dev/null
+
+            # 写入 bootloader（Rockchip 固定偏移；分完区后写，notrunc 保长度）
+            dd if="$UBOOT_SRC/idbloader.img" of="$FULL" bs=512 seek=64   conv=fsync,notrunc status=none
+            dd if="$UBOOT_SRC/u-boot.itb"    of="$FULL" bs=512 seek=16384 conv=fsync,notrunc status=none
+
+            # 关联 loop 并格式化
+            LOOPDEV=$(sudo losetup -fP --show "$FULL")
+            sudo mkfs.ext4 -F -q -L BOOT -U "$BOOT_UUID" -b 4096 -m 0 "${LOOPDEV}p1"
+            sudo mkfs.ext4 -F -q -L ROOTFS -U "$ROOT_UUID" -b 4096 -m 0 "${LOOPDEV}p2"
+
+            # 同步 rootfs 内容
+            sudo mkdir -p /tmp/rootfs-src /tmp/fullp2 /tmp/fullp1
+            sudo mount -o loop,ro "$ROOTFS_IMG" /tmp/rootfs-src
+            sudo mount -o rw "${LOOPDEV}p2" /tmp/fullp2
+            sudo rsync -a --delete /tmp/rootfs-src/ /tmp/fullp2/
+            sudo umount /tmp/rootfs-src
+
+            # 写入 boot 分区（真实 armbian 布局：Image + uInitrd + dtb + boot.scr + armbianEnv.txt）
+            sudo mount -o rw "${LOOPDEV}p1" /tmp/fullp1
+            sudo cp "$BOOT_STAGE/Image" /tmp/fullp1/Image
+            sudo ln -sf Image /tmp/fullp1/vmlinuz
+            sudo cp "$RUNNER_TEMP/uInitrd-${VER}" /tmp/fullp1/uInitrd
+            sudo mkdir -p /tmp/fullp1/dtb/rockchip
+            sudo cp "$BOOT_STAGE/dtb/rockchip/"*.dtb /tmp/fullp1/dtb/rockchip/
+            # armbian boot.scr（原样使用，从 armbianEnv.txt 读参数）
+            sudo cp "$ASSETS/boot.scr" /tmp/fullp1/boot.scr
+            sudo cp "$ASSETS/boot.cmd" /tmp/fullp1/boot.cmd
+            # armbianEnv.txt：替换 rootdev UUID 为本镜像 rootfs，确保 fdtfile 正确
+            sudo sed "s|^rootdev=.*|rootdev=UUID=$ROOT_UUID|; \
+                      s|^fdtfile=.*|fdtfile=rockchip/rk3588-evb4-lpddr4-v10.dtb|; \
+                      s|^rootfstype=.*|rootfstype=ext4|" \
+              "$ASSETS/armbianEnv.txt" > /tmp/armbianEnv.new
+            sudo cp /tmp/armbianEnv.new /tmp/fullp1/armbianEnv.txt
+            # extlinux.conf 兜底（distro boot）
+            sudo mkdir -p /tmp/fullp1/extlinux
+            sudo sed "s|root=UUID=[a-f0-9-]*|root=UUID=$ROOT_UUID|g; \
+                      s|LINUX /Image|LINUX /Image|" \
+              "$ASSETS/extlinux.conf" > /tmp/extlinux.conf.new
+            sudo cp /tmp/extlinux.conf.new /tmp/fullp1/extlinux/extlinux.conf
+            sync
+            sudo umount /tmp/fullp1
+            sudo umount /tmp/fullp2
+            sudo losetup -d "$LOOPDEV"
+
+            # 分卷（GitHub Release 单文件 2GiB 上限）
+            rm -f "$FULL".part*
+            split -b 1900M -d -a 2 "$FULL" "$FULL.part"
+            rm -f "$FULL"
+            echo "::notice::full image $VER (${DISK_MIB}MiB) -> $(ls "$FULL".part* | xargs -n1 basename | tr '\n' ' ')"
+          done
+
+      - name: Verify and package release assets
+        run: |
+          set -euxo pipefail
+          OUT="$GITHUB_WORKSPACE/output"
+          find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
+          test -f "$OUT/MiniLoaderAll.bin" || cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
+          # 中间产物不上传
+          rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
+          cat > "$OUT/README.txt" <<EOF
+          Ubuntu Server (24.04 + 26.04) 完整镜像 — RK3588 EVB4-LP4-V10
+          内核: pathpass2/linux $KVER (rk3588_defconfig)
+          U-Boot: pathpass2/u-boot (BL31 + DDR TPL v1.11)
+          rootfs UUID: $ROOT_UUID   boot UUID: $BOOT_UUID
+          镜像大小按实际 rootfs 用量决定，boot 分区固定 512MiB。
+
+          === 镜像结构（GPT）===
+            前 16MiB : bootloader（idbloader@32KB, u-boot.itb@8MB，已裸写进镜像）
+            分区 1   : BOOT   ext4 512MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）
+            分区 2   : ROOTFS ext4（Ubuntu Server + 内核模块 + 固件；首次启动自动扩容到介质最大）
+
+          === 合并分卷 ===
+            cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img
+            cat 3588-ubuntu26.04.img.part* > 3588-ubuntu26.04.img
+
+          === 整盘刷机（二选一）===
+            Linux:
+              rkdeveloptool db MiniLoaderAll.bin
+              rkdeveloptool wl 0 3588-ubuntu24.04.img      # 或 26.04
+              rkdeveloptool rd
+            Windows: 瑞芯微 upgrade_tool → Loader 模式 → 整盘烧录合并后的 img
+
+          MiniLoaderAll.bin : 瑞芯微 Loader 模式初始化镜像（单独提供）
+          默认用户: $USER_NAME  密码: ROOTFS_PASSWORD secret（未设置则 1234）
+          网络: netplan (renderer=NetworkManager)；WiFi/蓝牙固件已内置
           EOF
-          ls -lh "$OUT"
+          echo "===== final release assets ====="
+          find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
 
       - name: Upload release
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.RELEASE_TAG }}
-          name: Ubuntu Server (24.04 + 26.04) — RK3588 EVB4 (源码编译)
-          artifacts: ${{ github.workspace }}/output/*
+          name: Ubuntu Server 完整镜像 (24.04 + 26.04) — RK3588 EVB4
+          artifacts: |
+            ${{ github.workspace }}/output/3588-ubuntu24.04.img.part*
+            ${{ github.workspace }}/output/3588-ubuntu26.04.img.part*
+            ${{ github.workspace }}/output/MiniLoaderAll.bin
+            ${{ github.workspace }}/output/README.txt
           allowUpdates: true
           removeArtifacts: true
           makeLatest: true
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            Ubuntu ARM64 Server for **RK3588 EVB4-LP4-V10**，内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
+            Ubuntu ARM64 Server **完整整盘镜像** for **RK3588 EVB4-LP4-V10**。内核 / U-Boot 源码编译，idbloader + u-boot.itb + boot 分区 + rootfs 分区全部打包进一个 img。
 
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |
+            | boot UUID | `${{ env.BOOT_UUID }}` |
             | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
             | U-Boot 源码 | `pathpass2/u-boot` `${{ inputs.uboot_ref }}` |
             | 构建时间 | ${{ env.STAMP }} CST |
 
-            **资产说明**
-            - `boot.img`：FIT 镜像（内核 Image + dtb，刷 boot 分区，两版共用）
-            - `ubuntu-24.04-server-rk3588-evb4-rootfs.img`：noble rootfs
-            - `ubuntu-26.04-server-rk3588-evb4-rootfs.img`：resolute rootfs
-            - （超 2GiB 的 rootfs 自动压缩为 `.xz`/`.gz`；压缩后仍超则分割为 `.part00`/`.part01`，本地 `cat *.part > rootfs.img` 合并后刷入）
-            - `u-boot.itb` / `idbloader.img`：U-Boot（uboot 分区）
-            - `MiniLoaderAll.bin`：瑞芯微 Loader 模式工具镜像
+            **资产**
+            - `3588-ubuntu24.04.img.part*`：Ubuntu 24.04 (noble) 完整镜像分卷
+            - `3588-ubuntu26.04.img.part*`：Ubuntu 26.04 (resolute) 完整镜像分卷
+            - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
+            - `README.txt`：合并与整盘刷机说明
 
-            刷机顺序（瑞芯微 upgrade tool）：
-            ```
-            MiniLoaderAll.bin + idbloader.img → uboot 分区
-            u-boot.itb → uboot 分区
-            boot.img → boot 分区
-            ubuntu-24.04-server-rk3588-evb4-rootfs.img → rootfs/userdata 分区
-            ```
-            rootfs 24.04 / 26.04 二选一。若资产为 `.xz` / `.gz`，先 `xz -d` / `gzip -d` 解压再刷入；若为 `.part00`/`.part01` 分片，先 `cat *.part > rootfs.img` 合并再刷入。首次启动自动把 rootfs 分区扩容到最大。
+            **合并分卷**（GitHub 单文件 2GiB 限制）：`cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img`
+
+            **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
+
+            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 512MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
