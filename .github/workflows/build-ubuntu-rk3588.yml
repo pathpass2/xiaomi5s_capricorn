@@ -472,9 +472,18 @@ jobs:
                 gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
                   [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
               fi
-              [ -n "$COMP" ] || { echo "::error::compressed rootfs $VER still >= 2GiB"; exit 1; }
-              rm -f "$ROOTFS_RAW"
-              ROOTFS_FILE="$(basename "$COMP")"
+              if [ -z "$COMP" ]; then
+                # 压缩后仍超 2GiB：分割上传（GitHub release 单文件 2GiB 上限），
+                # 本地 cat *.part 合并后刷入
+                echo "::notice::rootfs $VER compressed still >= 2GiB, splitting raw"
+                rm -f "${ROOTFS_RAW}.xz" "${ROOTFS_RAW}.gz"
+                split -b 1900M -d -a 2 "$ROOTFS_RAW" "${ROOTFS_RAW}.part"
+                rm -f "$ROOTFS_RAW"
+                ROOTFS_FILE="${ROOTFS_RAW}.part00"
+              else
+                rm -f "$ROOTFS_RAW"
+                ROOTFS_FILE="$(basename "$COMP")"
+              fi
             fi
             echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
 

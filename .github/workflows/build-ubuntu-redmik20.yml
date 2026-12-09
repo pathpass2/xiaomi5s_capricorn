@@ -529,7 +529,6 @@ jobs:
             sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
               /tmp/bootverify/loader/entries/pmos.conf
             sudo umount /tmp/bootverify
-            rm -rf /tmp/bootverify
           done
           ls -lh "$A"/boot-*.img
 
