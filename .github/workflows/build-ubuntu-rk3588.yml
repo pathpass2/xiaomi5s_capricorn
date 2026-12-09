@@ -62,14 +62,25 @@ jobs:
       - name: Install host dependencies
         run: |
           set -euxo pipefail
-          sudo apt-get update -y
+          # apt-get update 偶发失败，加重试
+          for i in 1 2 3; do
+            sudo apt-get update -y && break
+            echo "::warning::apt-get update failed, retry $i/3"
+            sleep 10
+          done
+          # 必需包：缺任何一个都会让后续步骤失败
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             liblz4-tool python3-pyelftools \
-            qemu-user-static binfmt-support qemu-utils debootstrap \
-            android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
-            parted fdisk gptfdisk wget curl unzip zip git rsync
+            qemu-user-static qemu-utils debootstrap \
+            e2fsprogs dosfstools mtools \
+            parted fdisk wget curl unzip zip git rsync
+          # 可选包：装不上不阻塞构建（binfmt-support / android-sdk 在部分镜像不可用）
+          for p in binfmt-support android-sdk-libsparse-utils; do
+            sudo apt-get install -y --no-install-recommends "$p" \
+              || echo "::warning::optional package $p unavailable, skipping"
+          done
 
       - name: Ensure aarch64 binfmt handler
         run: |
@@ -470,11 +481,12 @@ jobs:
 
             FULL="$OUT/3588-ubuntu${VER}.img"
             truncate -s "${DISK_MIB}MiB" "$FULL"
-            sgdisk -Z "$FULL" >/dev/null 2>&1 || true
-            sgdisk -g "$FULL" >/dev/null
+            # 用 parted 建 GPT（gptfdisk 在部分 runner 源不可用）
+            parted -s "$FULL" mklabel gpt
             # 分区 1 boot：16MiB 起，512MiB；分区 2 rootfs：528MiB 起到末尾
-            sgdisk -n "1:${BOOT_START_SEC}:${ROOTFS_END}" -c 1:BOOT -t 1:0x8300 "$FULL" >/dev/null
-            sgdisk -n "2:$((ROOTFS_END+1)):0" -c 2:ROOTFS -t 2:0x8300 "$FULL" >/dev/null
+            parted -s "$FULL" mkpart BOOT  ${BOOT_START_SEC}s ${ROOTFS_END}s
+            parted -s "$FULL" mkpart ROOTFS $((ROOTFS_END+1))s 100%
+            parted -s "$FULL" set 1 boot on
 
             # 写入 bootloader（Rockchip 固定偏移；分完区后写，notrunc 保长度）
             dd if="$UBOOT_SRC/idbloader.img" of="$FULL" bs=512 seek=64   conv=fsync,notrunc status=none
