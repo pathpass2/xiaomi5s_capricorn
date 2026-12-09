@@ -485,7 +485,7 @@ jobs:
             KEY=$(echo "$VER" | tr '.' '_')
             eval USED_KIB=\$ROOTFS_KIB_${KEY}
             [ -n "$USED_KIB" ] && [ "$USED_KIB" -gt 0 ] || { echo "::error::missing rootfs size for $VER"; exit 1; }
-            ROOT_MIB=$(( USED_KIB / 1024 + 1024 ))
+            ROOT_MIB=$(( USED_KIB / 1024 + 2048 ))
             DISK_MIB=$(( 16 + BOOT_MIB + ROOT_MIB ))
             ROOTFS_END=$(( BOOT_START_SEC + BOOT_MIB * 2048 - 1 ))   # boot 分区末扇区
 
@@ -511,7 +511,7 @@ jobs:
             sudo mkdir -p /tmp/rootfs-src /tmp/fullp2 /tmp/fullp1
             sudo mount -o loop,ro "$ROOTFS_IMG" /tmp/rootfs-src
             sudo mount -o rw "${LOOPDEV}p2" /tmp/fullp2
-            sudo rsync -a --delete /tmp/rootfs-src/ /tmp/fullp2/
+            sudo rsync -aS --delete /tmp/rootfs-src/ /tmp/fullp2/
             sudo umount /tmp/rootfs-src
 
             # 写入 boot 分区（真实 armbian 布局：Image + uInitrd + dtb + boot.scr + armbianEnv.txt）
