@@ -52,6 +52,15 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          # 双架构源（必须在 apt update 之前写）：amd64 走 ubuntu/，arm64 走 ubuntu-ports/
+          sudo tee /etc/apt/sources.list > /dev/null <<EOF
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
           echo "deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy main restricted universe multiverse" | sudo tee /etc/apt/sources.list
           echo "deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
           echo "deb [arch=amd64] http://security.ubuntu.com/ubuntu/ jammy-security main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
@@ -62,15 +71,6 @@ jobs:
           echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-backports main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
           sudo dpkg --add-architecture arm64
           sudo -E apt-get -qq update || true
-          # 双架构源：amd64 走 ubuntu/，arm64 走 ubuntu-ports/（默认源 arm64 索引 404）
-          sudo tee /etc/apt/sources.list > /dev/null <<EOF
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
-          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
-          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
-          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
-          EOF
           sudo -E apt-get -qq install -y binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch zip e2fsprogs qemu-utils
           sudo -E apt-get -qq autoremove --purge
           sudo -E apt-get -qq clean
