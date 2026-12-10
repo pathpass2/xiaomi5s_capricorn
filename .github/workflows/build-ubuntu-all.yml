@@ -1,0 +1,334 @@
+name: Build Ubuntu Server — sm7150 (Redmi K20) + RK3588 EVB4 [one run, both boards]
+'on':
+  workflow_dispatch:
+    inputs:
+      rootfs_versions:
+        description: Rootfs versions (sm7150 + rk3588)
+        required: false
+        default: 24.04+26.04
+      apt_mirror:
+        description: apt mirror
+        required: false
+        default: mirrors.ustc.edu.cn
+      sm7150_kernel_ref:
+        description: sm7150 kernel ref
+        required: false
+        default: v7.1_rc3
+      sm7150_uboot_ref:
+        description: sm7150 u-boot ref
+        required: false
+        default: tauchgang
+      rk3588_kernel_ref:
+        description: rk3588 kernel ref
+        required: false
+        default: master
+      rk3588_uboot_ref:
+        description: rk3588 u-boot ref
+        required: false
+        default: master
+env:
+  ARCH: arm64
+jobs:
+  sm7150:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+    - name: Checkout this repo (contains k20-assets)
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Install host dependencies
+      run: "set -euxo pipefail\nsudo apt-get update -y\nsudo apt-get install -y --no-install-recommends \\\n  build-essential bc bison flex libssl-dev libgnutls28-dev \\\n  gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \\\n  debhelper libelf-dev libdw-dev \\\n  qemu-user-static binfmt-support qemu-utils \\\n  android-sdk-libsparse-utils e2fsprogs dosfstools mtools \\\n  wget curl unzip zip git rsync\n"
+    - name: Ensure aarch64 binfmt handler
+      run: "set -euxo pipefail\nshopt -s nullglob\nhandlers=(/proc/sys/fs/binfmt_misc/*aarch64*)\nif [ ${#handlers[@]} -eq 0 ]; then\n  docker run --rm --privileged tonistiigi/binfmt --install arm64\nfi\ntest -x /usr/bin/qemu-aarch64-static\n"
+    - name: Build mkbootimg (osm0sis fork)
+      env:
+        CROSS_COMPILE: ''
+      run: 'set -euxo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        git clone --depth 1 https://github.com/osm0sis/mkbootimg.git
+
+        cd mkbootimg
+
+        CFLAGS="-Wstringop-overflow=0" make CC=gcc CROSS_COMPILE= mkbootimg
+
+        test -x mkbootimg
+
+        echo "$RUNNER_TEMP/mkbootimg" >> "$GITHUB_PATH"
+
+        '
+    - name: Resolve kernel ref
+      run: "set -euo pipefail\nif [ \"${{ inputs.sm7150_kernel_ref }}\" != \"latest\" ]; then\n  echo \"KERNEL_REF=${{ inputs.sm7150_kernel_ref }}\" >> \"$GITHUB_ENV\"\n  echo \"::notice::kernel_ref = ${{ inputs.sm7150_kernel_ref }}\"\n  exit 0\nfi\nRESOLVED=$(git ls-remote --tags --refs https://github.com/sm7150-mainline/linux.git \\\n  | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)\ntest -n \"$RESOLVED\"\necho \"KERNEL_REF=$RESOLVED\" >> \"$GITHUB_ENV\"\necho \"::notice::kernel_ref = latest -> $RESOLVED\"\n"
+    - name: Clone mainline kernel source
+      run: 'set -euxo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        git clone --depth 1 --branch "$KERNEL_REF" https://github.com/sm7150-mainline/linux.git kernel
+
+        cd kernel
+
+        echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
+
+        # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
+
+        # tail -n1 双保险：即使输出意外多行也只取最后一行（版本号），
+
+        # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
+
+        echo "KVER=$(make kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
+
+        '
+    - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
+      run: "set -euxo pipefail\ncd \"$KERNEL_SRC\"\n# 主线 sm7150.config 是 fragment（缺 CONFIG_ARCH_QCOM=y），不能当完整 defconfig；\n# 正确做法：先 make defconfig（含 ARCH_QCOM=y，davinci dtb 才会编译），再 merge 两个 fragment\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" defconfig\nARCH=arm64 scripts/kconfig/merge_config.sh -m .config \\\n  arch/arm64/configs/sm7150.config arch/arm64/configs/efi.config\n# 打开 EFI 相关选项（u-boot 通过 EFI stub 引导 linux.efi）\n./scripts/config --set-val CONFIG_EFI y\n./scripts/config --set-val CONFIG_EFI_STUB y\n./scripts/config --set-val CONFIG_EFI_GENERIC_STUB y\n./scripts/config --set-val CONFIG_EFI_ZBOOT y\n./scripts/config --set-val CONFIG_FB_EFI n\n# 清空 LOCALVERSION，保证版本号干净（必须在构建前改）\n./scripts/config --set-str CONFIG_LOCALVERSION \"\"\n./scripts/config --disable CONFIG_LOCALVERSION_AUTO\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" olddefconfig\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" -j\"$(nproc)\" \\\n  Image vmlinuz.efi dtbs modules\nmkdir -p \"$RUNNER_TEMP/kernel-out/modules\"\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" \\\n  modules_install INSTALL_MOD_PATH=\"$RUNNER_TEMP/kernel-out/modules\"\n# 参考小米5s：bindeb-pkg 产出正规 deb（headers/image/libc-dev），rootfs 内 dpkg 安装\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" \\\n  bindeb-pkg KDEB_OPTIONS=\"-d\" -j\"$(nproc)\"\nmkdir -p \"$RUNNER_TEMP/kernel-debs\"\ncp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \\\n  \"$RUNNER_TEMP/kernel-debs/\" 2>/dev/null || true\nls -lh \"$RUNNER_TEMP/kernel-debs\"\nKVER_ACTUAL=$(basename \"$(find \"$RUNNER_TEMP/kernel-out/modules/lib/modules\" -mindepth 1 -maxdepth 1 -type d | head -n1)\")\necho \"KVER=$KVER_ACTUAL\" >> \"$GITHUB_ENV\"\necho \"::notice::kernel version = $KVER_ACTUAL\"\nls -lh arch/arm64/boot/Image arch/arm64/boot/vmlinuz.efi\nls arch/arm64/boot/dts/qcom/ | grep -i davinci\n"
+    - name: Clone U-Boot source
+      env:
+        UBOOT_REF: ${{ inputs.sm7150_uboot_ref }}
+      run: 'set -euxo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        git clone --depth 1 --branch "$UBOOT_REF" https://github.com/sm7150-mainline/u-boot.git uboot
+
+        echo "UBOOT_SRC=$RUNNER_TEMP/uboot" >> "$GITHUB_ENV"
+
+        '
+    - name: Build U-Boot for both panel variants
+      run: "set -euxo pipefail\ncd \"$UBOOT_SRC\"\nmake CROSS_COMPILE=\"$CROSS_COMPILE\" O=.output \\\n  qcom_defconfig qcom-phone.config tauchgang.config\nfor panel in visionox samsung; do\n  echo \"===== building u-boot for panel: $panel =====\"\n  OUT=\".output-$panel\"\n  rm -rf \"$OUT\"\n  cp -a .output \"$OUT\"\n  make CROSS_COMPILE=\"$CROSS_COMPILE\" O=\"$OUT\" -j\"$(nproc)\" \\\n    CONFIG_DEFAULT_DEVICE_TREE=qcom/sm7150-xiaomi-davinci-$panel\n  gzip -c \"$OUT/u-boot-nodtb.bin\" > \"$OUT/u-boot-nodtb.bin.gz\"\n  cat \"$OUT/u-boot-nodtb.bin.gz\" \\\n    \"$OUT/dts/upstream/src/arm64/qcom/sm7150-xiaomi-davinci-$panel.dtb\" \\\n    > \"$OUT/uboot-dtb\"\n  \"$RUNNER_TEMP/mkbootimg/mkbootimg\" --base 0x0 \\\n    --kernel_offset 0x00008000 --pagesize 4096 \\\n    --kernel \"$OUT/uboot-dtb\" \\\n    -o \"$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img\"\ndone\nls -lh \"$RUNNER_TEMP\"/u-boot-sm7150-xiaomi-davinci-*.img\n"
+    - name: Prepare firmware
+      run: 'set -euxo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        git clone --depth 1 https://github.com/sm7150-mainline/firmware-xiaomi-davinci.git fw
+
+        mkdir -p "$RUNNER_TEMP/firmware"
+
+        cp -a fw/usr/lib/firmware/. "$RUNNER_TEMP/firmware/"
+
+        echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
+
+        '
+    - name: Assemble boot staging dir (visionox + samsung)
+      run: "set -euxo pipefail\nBUILD=\"$RUNNER_TEMP/bootbuild\"\nmkdir -p \"$BUILD/boot/efi/boot\" \"$BUILD/boot/dtbs/qcom\" \"$BUILD/boot/loader/entries\"\ncp \"$GITHUB_WORKSPACE/k20-assets/bootaa64.efi\" \"$BUILD/boot/efi/boot/\"\ncp \"$KERNEL_SRC/arch/arm64/boot/vmlinuz.efi\" \"$BUILD/boot/linux.efi\"\ngzip -c \"$KERNEL_SRC/arch/arm64/boot/Image\" > \"$BUILD/boot/vmlinuz\"\ncp \"$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-visionox.dtb\" \"$BUILD/boot/dtbs/qcom/\"\ncp \"$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-samsung.dtb\" \"$BUILD/boot/dtbs/qcom/\"\ncp \"$GITHUB_WORKSPACE/k20-assets/pmos.conf\" \"$BUILD/boot/loader/entries/pmos.conf\"\nsed -i -E \"s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g\" \"$BUILD/boot/loader/entries/pmos.conf\"\ngrep -q \"root=UUID=$ROOT_UUID\" \"$BUILD/boot/loader/entries/pmos.conf\"\n# 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）\nBUILD_S=\"$RUNNER_TEMP/bootbuild-samsung\"\nrm -rf \"$BUILD_S\"\ncp -a \"$BUILD\" \"$BUILD_S\"\nsed -i -E \\\n  -e 's|^#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|' \\\n  -e 's|^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|' \\\n  \"$BUILD_S/boot/loader/entries/pmos.conf\"\ngrep -q \"^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb\" \"$BUILD_S/boot/loader/entries/pmos.conf\"\ngrep -qE \"^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb\" \"$BUILD_S/boot/loader/entries/pmos.conf\" && exit 1 || true\necho \"BOOT_BUILD=$BUILD\" >> \"$GITHUB_ENV\"\necho \"BOOT_BUILD_SAMSUNG=$BUILD_S\" >> \"$GITHUB_ENV\"\necho \"===== visionox boot tree =====\"; find \"$BUILD/boot\" -type f | sort\necho \"===== samsung pmos.conf =====\"; cat \"$BUILD_S/boot/loader/entries/pmos.conf\"\n"
+    - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
+      env:
+        APT_MIRROR: ${{ inputs.apt_mirror }}
+        USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
+      run: "set -euxo pipefail\nSTAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)\necho \"STAMP=$STAMP\" >> \"$GITHUB_ENV\"\necho \"RELEASE_TAG=ubuntu-sm7150-davinci-$STAMP\" >> \"$GITHUB_ENV\"\n\ncleanup() {\n  local rc=$?; set +e\n  sudo rm -f \"$MNT/usr/bin/qemu-aarch64-static\"\n  sudo umount -R \"$MNT\" 2>/dev/null\n  if mountpoint -q \"$MNT\"; then sleep 2; sudo fuser -km \"$MNT\" 2>/dev/null; sudo umount -R \"$MNT\"; fi\n  sudo sync; return $rc\n}\ntrap cleanup EXIT\n\n# rootfs 版本可选：24.04 / 26.04 / 两个都构建\ncase \"${{ inputs.rootfs_versions }}\" in\n  24.04+26.04) VERS=\"24.04 26.04\" ;;\n  24.04) VERS=\"24.04\" ;;\n  26.04) VERS=\"26.04\" ;;\n  *) echo \"::error::unsupported rootfs_versions\"; exit 1 ;;\nesac\n# 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs\ncat > \"$RUNNER_TEMP/configure-chroot.sh\" <<'CHROOT_EOF'\n#!/bin/bash\nset -euxo pipefail\nexport DEBIAN_FRONTEND=noninteractive\nexport LC_ALL=C\n\necho \"=========== APT 源 ===========\"\nif ! apt-get update; then\n  sed -i \"s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g\" /etc/apt/sources.list\n  apt-get update\nfi\n# 阻止 snapd 被安装（pin 不影响 netplan.io）\ncat > /etc/apt/preferences.d/nosnap.pref <<'PREF'\nPackage: snapd\nPin: release a=*\nPin-Priority: -10\nPREF\n# 绝不 hold/pin netplan.io：network-manager 依赖 netplan.io (>= 1.2~)\n# 预建 kvm 组，消除 systemd-tmpfiles 警告\ngetent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true\n\necho \"=========== 基础软件包 ===========\"\napt-get install -y --no-install-recommends \\\n  locales tzdata console-setup kbd \\\n  sudo vim nano less curl wget ca-certificates \\\n  openssh-server openssh-client \\\n  network-manager wpasupplicant wireless-regdb rfkill iw \\\n  bluez bluez-tools bluetooth \\\n  linux-firmware linux-base kmod initramfs-tools \\\n  usbutils i2c-tools ethtool net-tools iputils-ping \\\n  systemd-timesyncd zram-tools htop fdisk \\\n  build-essential git pkg-config libudev-dev\n\necho \"=========== WiFi / 蓝牙守护组件 ===========\"\n# pd-mapper 源码编译需要 libqrtr.h：优先 apt，缺失则从 andersson/qrtr 源码安装\nif ! printf '#include <libqrtr.h>\\nint main(void){return 0;}\\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then\n  apt-get install -y --no-install-recommends libqrtr-dev >/dev/null 2>&1 || true\nfi\nif ! printf '#include <libqrtr.h>\\nint main(void){return 0;}\\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then\n  git clone --depth 1 https://github.com/andersson/qrtr.git /tmp/qrtr-dev || true\n  make -C /tmp/qrtr-dev >/dev/null 2>&1 && make -C /tmp/qrtr-dev install >/dev/null 2>&1 || true\n  ldconfig || true\nfi\nfor p in qrtr-tools rmtfs pd-mapper tqftpserv; do\n  apt-get install -y --no-install-recommends \"$p\" || echo \"WARN: $p not in repo\"\ndone\nbuild_src() {\n  local name=\"$1\" repo=\"$2\"\n  command -v \"$name\" >/dev/null 2>&1 && return 0\n  git clone --depth 1 \"$repo\" \"/tmp/src-$name\" || return 0\n  make -C \"/tmp/src-$name\" -j2 || return 0\n  local bin; bin=$(find \"/tmp/src-$name\" -maxdepth 1 -type f -name \"$name\" | head -n1)\n  [ -n \"$bin\" ] && install -m 755 \"$bin\" \"/usr/bin/$name\" || true\n  local unit; unit=$(find \"/tmp/src-$name\" -type f -name \"$name.service\" | head -n1)\n  if [ -n \"$unit\" ]; then\n    install -m 644 \"$unit\" \"/lib/systemd/system/$name.service\"\n    systemctl enable \"$name.service\" || true\n  fi\n}\nbuild_src qrtr-ns   https://github.com/andersson/qrtr.git\nbuild_src rmtfs     https://github.com/andersson/rmtfs.git\nbuild_src pd-mapper https://github.com/andersson/pd-mapper.git\nbuild_src tqftpserv https://github.com/andersson/tqftpserv.git\n\necho \"=========== bootmac ===========\"\ngit clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac\ninstall -m 755 /tmp/bootmac/bootmac /usr/bin/bootmac\ncat > /lib/systemd/system/bootmac@.service <<'SERVICE'\n[Unit]\nDescription=Set %i MAC address\nAfter=bluetooth.target\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/bin/bootmac --%i\nSERVICE\ncp /tmp/bootmac/bootmac-bluetooth.rules /etc/udev/rules.d/90-bootmac-bluetooth.rules\n\
+        cp /tmp/bootmac/bootmac-wifi.rules /etc/udev/rules.d/90-bootmac-wifi.rules\nmkdir -p /etc/systemd/system/bluetooth.target.wants\nln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service\n\necho \"=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）===========\"\ndpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true\ndpkg -i /tmp/debs/linux-image-*.deb 2>/dev/null || true\ndpkg --configure -a || true\ndpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true\ndpkg --configure -a || true\nls -l /usr/src/ 2>/dev/null || true\n\necho \"=========== 内核模块 / 固件 ===========\"\ncp -a /tmp/modules/lib/modules/. /lib/modules/\ndepmod -a \"$KVER\" || true\ncp -a /tmp/firmware/. /lib/firmware/\n\necho \"=========== 用户与登录 ===========\"\nif ! id \"$USER_NAME\" >/dev/null 2>&1; then useradd -m -s /bin/bash \"$USER_NAME\"; fi\necho \"${USER_NAME}:${USER_PASSWORD}\" | chpasswd\nfor g in sudo video input audio dialout plugdev; do\n  getent group \"$g\" >/dev/null && usermod -aG \"$g\" \"$USER_NAME\" || true\ndone\necho \"${USER_NAME} ALL=(ALL) NOPASSWD:ALL\" > \"/etc/sudoers.d/${USER_NAME}\"\nchmod 440 \"/etc/sudoers.d/${USER_NAME}\"\ninstall -d -m 700 -o \"$USER_NAME\" -g \"$USER_NAME\" \"/home/${USER_NAME}/.ssh\"\ninstall -m 600 -o \"$USER_NAME\" -g \"$USER_NAME\" /dev/null \"/home/${USER_NAME}/.ssh/authorized_keys\"\ninstall -d /etc/ssh/sshd_config.d\ncat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'\nPasswordAuthentication yes\nPermitRootLogin no\nSSHCONF\nmkdir -p /etc/systemd/system/getty@tty1.service.d\ncat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'\n[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --noclear %I $TERM\nGETTY\n\necho \"=========== 网络 / 时区 ===========\"\necho \"redmik20\" > /etc/hostname\n# 用 netplan 配置网络（Ubuntu Server 标准），renderer=NetworkManager，\n# 因此 netplan 与 nmcli 都可用；不再手写 keyfile\nmkdir -p /etc/netplan\ncat > /etc/netplan/00-ethernet.yaml <<'NP'\nnetwork:\n  version: 2\n  renderer: NetworkManager\n  ethernets:\n    wired:\n      match:\n        name:\n          - \"eth*\"\n          - \"en*\"\n      dhcp4: true\n      dhcp6: true\nNP\nchmod 600 /etc/netplan/00-ethernet.yaml\nln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime\necho Asia/Shanghai > /etc/timezone\nfor loc in zh_CN.UTF-8 en_US.UTF-8; do\n  grep -q \"^$loc\" /etc/locale.gen || echo \"$loc UTF-8\" >> /etc/locale.gen\ndone\nlocale-gen\nupdate-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8\n\necho \"=========== 开机自启 ===========\"\nsystemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service\nfor s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do\n  systemctl enable \"$s\" 2>/dev/null || true\ndone\nmkdir -p /etc/systemd/system-preset\ncat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'\nenable qrtr-ns.service\nenable rmtfs.service\nenable pd-mapper.service\nenable tqftpserv.service\nenable bootmac@bluetooth.service\nenable bluetooth.service\nPRESET\n\necho \"=========== initramfs ===========\"\nsed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true\nupdate-initramfs -c -k \"$KVER\"\n\necho \"=========== 清除 snap / cloud-init ===========\"\napt-get purge -y snapd cloud-init 2>/dev/null || true\nrm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud\nrm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true\n\necho \"=========== 断言 ===========\"\nfor f in /usr/bin/bootmac /lib/modules/\"$KVER\" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-\"$KVER\"; do\n  [ -e \"$f\" ] || { echo \"missing $f\"; exit 1; }\ndone\nfor p in snapd cloud-init; do\n  if dpkg-query -W -f='${Status}' \"$p\" 2>/dev/null | grep -q \"install ok installed\"; then\n    echo \"::error::$p is still installed\"; exit 1\n  fi\ndone\nif command -v snap >/dev/null 2>&1 || [ -d /snap ]; then\n  echo \"::error::snap is still present\"; exit 1\nfi\n\necho \"=========== fastfetch（root + pathpass2 账户）===========\"\ncp /tmp/fastfetch/fastfetch\
+        \ /usr/bin/fastfetch\nchmod 755 /usr/bin/fastfetch\nfor home in /root \"/home/$USER_NAME\"; do\n  [ -d \"$home\" ] || continue\n  mkdir -p \"$home/.config/fastfetch/ascii\"\n  cp /tmp/fastfetch/config.jsonc \"$home/.config/fastfetch/config.jsonc\"\n  cp /tmp/fastfetch/ascii/ascii_1.txt \"$home/.config/fastfetch/ascii/ascii_1.txt\"\n  chown -R root:root \"$home/.config/fastfetch\"\ndone\ngrep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile\ngrep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc\n\napt-get clean\nrm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*\necho \"Ubuntu Server for Redmi K20 (sm7150)\" > /etc/motd\necho \"=========== done ===========\"\nCHROOT_EOF\n\nfor VER in $VERS; do\n  case \"$VER\" in\n    24.04) SUITE=noble ;;\n    26.04) SUITE=resolute ;;\n    *) echo \"::error::unsupported version $VER\"; exit 1 ;;\n  esac\n  echo \"=========== building rootfs Ubuntu $VER ($SUITE) ===========\"\n\n  # ubuntu-base 文件名带点版本（如 24.04.3），26.04 不带；动态解析避免 404\n  UBUNTU_BASE=$(curl -fsSL \"https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/\" \\\n    | grep -o \"ubuntu-base-${VER}[^\\\"']*-base-arm64.tar.gz\" | head -n1)\n  test -n \"$UBUNTU_BASE\" || { echo \"::error::no ubuntu-base tarball for $VER\"; exit 1; }\n  curl -fL --retry 3 \\\n    \"https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}\" \\\n    -o /tmp/ubuntu-base.tar.gz\n\n  qemu-img create -f raw root.img \"$IMG_SIZE\"\n  mkfs.ext4 -F -L \"ubuntu-$VER\" -U \"$ROOT_UUID\" root.img\n  UUID_NOW=$(blkid -o value -s UUID root.img)\n  [ \"$UUID_NOW\" = \"$ROOT_UUID\" ] || { echo \"::error::UUID mismatch $UUID_NOW\"; exit 1; }\n\n  sudo mkdir -p \"$MNT\"\n  sudo mount -o loop root.img \"$MNT\"\n  sudo tar -xzf /tmp/ubuntu-base.tar.gz -C \"$MNT\"\n  sudo cp /usr/bin/qemu-aarch64-static \"$MNT/usr/bin/\"\n  sudo cp /etc/resolv.conf \"$MNT/etc/resolv.conf\"\n  for d in proc sys dev dev/pts; do sudo mount --bind \"/$d\" \"$MNT/$d\"; done\n\n  # 删除 ubuntu-base 自带的 deb822 源，避免与 ubuntu-ports 源混用导致依赖错配\n  sudo rm -f \"$MNT/etc/apt/sources.list.d/ubuntu.sources\"\n  printf '%s\\n' \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse\" \\\n    | sudo tee \"$MNT/etc/apt/sources.list\" > /dev/null\n\n\n  sudo cp \"$RUNNER_TEMP/configure-chroot.sh\" \"$MNT/tmp/\"\n  sudo mkdir -p \"$MNT/tmp/modules/lib/modules\" \"$MNT/tmp/firmware\" \"$MNT/tmp/debs\"\n  sudo cp -a \"$RUNNER_TEMP/kernel-out/modules/lib/modules/.\" \"$MNT/tmp/modules/lib/modules/\"\n  # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）\n  sudo cp \"$RUNNER_TEMP/kernel-debs/.\" \"$MNT/tmp/debs/\"\n  sudo cp -a \"$RUNNER_TEMP/firmware/.\" \"$MNT/tmp/firmware/\"\n  # fastfetch 资产（root + pathpass2 账户登录自动显示）\n  sudo mkdir -p \"$MNT/tmp/fastfetch/ascii\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/fastfetch\" \"$MNT/tmp/fastfetch/\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc\" \"$MNT/tmp/fastfetch/\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt\" \"$MNT/tmp/fastfetch/ascii/\"\n  sudo chroot \"$MNT\" env \\\n    SUITE=\"$SUITE\" KVER=\"$KVER\" \\\n    APT_MIRROR=\"$APT_MIRROR\" USER_NAME=\"$USER_NAME\" \\\n    USER_PASSWORD=\"$USER_PASSWORD\" \\\n    /bin/bash /tmp/configure-chroot.sh\n  sudo rm -rf \"$MNT/tmp/modules\" \"$MNT/tmp/firmware\" \"$MNT/tmp/debs\" \"$MNT/tmp/fastfetch\" \"$MNT/tmp/configure-chroot.sh\"\n\n  # 文件系统完整性校验\n  set +e; e2fsck -f -y root.img; rc=$?; set -e\n  [ \"$rc\" -lt 4 ] || { echo \"::error::fs errors on $VER rootfs\"; exit 1; }\n\n  # 打包 rootfs（超 2GiB 自动压缩）\n  OUT=\"$GITHUB_WORKSPACE/output\"; mkdir -p \"$OUT\"\n  ROOTFS_RAW=\"$OUT/ubuntu-${VER}-server-sm7150-davinci-rootfs.img\"\
+        \n  img2simg root.img \"$ROOTFS_RAW\"\n  ROOTFS_FILE=\"$(basename \"$ROOTFS_RAW\")\"\n  RAW_SIZE=$(stat -c %s \"$ROOTFS_RAW\")\n  if [ \"$RAW_SIZE\" -ge 2147483648 ]; then\n    echo \"::notice::rootfs $VER ${RAW_SIZE} bytes >= 2GiB, compressing\"\n    COMP=\"\"\n    if command -v xz >/dev/null 2>&1; then\n      xz -9 -c \"$ROOTFS_RAW\" > \"${ROOTFS_RAW}.xz\" && \\\n        [ \"$(stat -c %s \"${ROOTFS_RAW}.xz\")\" -lt 2147483648 ] && COMP=\"${ROOTFS_RAW}.xz\"\n    fi\n    if [ -z \"$COMP\" ]; then\n      gzip -9 -c \"$ROOTFS_RAW\" > \"${ROOTFS_RAW}.gz\" && \\\n        [ \"$(stat -c %s \"${ROOTFS_RAW}.gz\")\" -lt 2147483648 ] && COMP=\"${ROOTFS_RAW}.gz\"\n    fi\n    [ -n \"$COMP\" ] || { echo \"::error::compressed rootfs $VER still >= 2GiB\"; exit 1; }\n    rm -f \"$ROOTFS_RAW\"\n    ROOTFS_FILE=\"$(basename \"$COMP\")\"\n  fi\n  echo \"::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s \"$OUT/$ROOTFS_FILE\") bytes)\"\n\n  sudo umount -R \"$MNT\" 2>/dev/null || true\ndone\n\ndf -h \"$MNT\" 2>/dev/null || true\n"
+    - name: Finalize boot.img (visionox + samsung)
+      run: "set -euxo pipefail\nA=\"$RUNNER_TEMP/assets\"; mkdir -p \"$A\"\ncp \"$KERNEL_SRC/System.map\" \"$BOOT_BUILD/boot/System.map\" 2>/dev/null || true\ncp \"$KERNEL_SRC/.config\" \"$BOOT_BUILD/boot/config\" 2>/dev/null || true\n# 每个屏变体各打一个 boot.img（各自激活自己的 dtb）\nfor pair in \"visionox:$BOOT_BUILD\" \"samsung:$BOOT_BUILD_SAMSUNG\"; do\n  panel=\"${pair%%:*}\"; build=\"${pair#*:}\"\n  dd if=/dev/zero of=\"$A/boot-$panel.img\" bs=1M count=256\n  mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n \"pmOS_boot\" \"$A/boot-$panel.img\"\n  mkdir -p \"$RUNNER_TEMP/boot-mnt\"\n  sudo mount -o loop,uid=$(id -u),gid=$(id -g) \"$A/boot-$panel.img\" \"$RUNNER_TEMP/boot-mnt\"\n  cp -a \"$build/boot/.\" \"$RUNNER_TEMP/boot-mnt/\"\n  sync\n  sudo umount \"$RUNNER_TEMP/boot-mnt\"\n  sudo mkdir -p /tmp/bootverify\n  sudo mount -o loop,ro \"$A/boot-$panel.img\" /tmp/bootverify\n  sudo cat /tmp/bootverify/loader/entries/pmos.conf\n  sudo grep -q \"root=UUID=$ROOT_UUID\" /tmp/bootverify/loader/entries/pmos.conf\n  sudo grep -q \"^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb\" \\\n    /tmp/bootverify/loader/entries/pmos.conf\n  sudo umount /tmp/bootverify\ndone\nls -lh \"$A\"/boot-*.img\n"
+    - name: Verify and package images
+      run: "set -euxo pipefail\nmountpoint -q \"$MNT\" && { echo \"::error::rootfs still mounted\"; exit 1; }\nOUT=\"$GITHUB_WORKSPACE/output\"; mkdir -p \"$OUT\"\n# 两个 rootfs 镜像各自过一遍 e2fsck（root.img 已在上一步打包，这里只验证存在）\nls -lh \"$OUT\"/ubuntu-*-server-sm7150-davinci-rootfs.img* || true\nfor panel in visionox samsung; do\n  cp \"$RUNNER_TEMP/assets/boot-$panel.img\" \\\n     \"$OUT/boot-sm7150-davinci-$panel.img\"\n  cp \"$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img\" \\\n     \"$OUT/u-boot-sm7150-xiaomi-davinci-$panel.img\"\ndone\n# 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）\ncp -f \"$RUNNER_TEMP/kernel-debs/.\" \"$OUT/\"\ncat > \"$OUT/README.txt\" <<EOF\nUbuntu Server (24.04 + 26.04) — Redmi K20 (sm7150 / davinci)\n内核: sm7150-mainline/linux $KVER (源码编译, 两版共用)\nU-Boot: sm7150-mainline/u-boot (源码编译, visionox + samsung, 两版共用)\nrootfs UUID: $ROOT_UUID (与 boot.img 的 pmos.conf 一致)\n\n刷机 (fastboot, U-Boot 默认 USB device 模式, 按屏选对应镜像):\n  fastboot erase dtbo\n  fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img\n  fastboot flash cache boot-sm7150-davinci-<屏>.img\n  fastboot flash userdata <选一个 rootfs 镜像, 见下>\n  fastboot reboot\n  rootfs（按构建所选版本）:\n    ubuntu-24.04-server-sm7150-davinci-rootfs.img   (noble)\n    ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)\n(.xz/.gz 后缀的先解压再刷入)\n内核 deb: linux-headers-*.deb / linux-image-*.deb / linux-libc-dev-*.deb（dpkg -i 手动更新）\n默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)\nWiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启\nEOF\nls -lh \"$OUT\"\n"
+    - name: Upload release
+      uses: ncipollo/release-action@v1
+      with:
+        tag: ${{ env.RELEASE_TAG }}
+        name: Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150) (源码编译)
+        artifacts: ${{ github.workspace }}/output/*
+        allowUpdates: true
+        removeArtifacts: true
+        makeLatest: true
+        commit: ${{ github.sha }}
+        token: ${{ secrets.GITHUB_TOKEN }}
+        body: 'Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
+
+
+          | 项目 | 值 |
+
+          |---|---|
+
+          | rootfs UUID | `${{ env.ROOT_UUID }}` |
+
+          | 内核源码 | `sm7150-mainline/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+
+          | U-Boot 源码 | `sm7150-mainline/u-boot` `${{ inputs.sm7150_uboot_ref }}` |
+
+          | 构建时间 | ${{ env.STAMP }} CST |
+
+
+          **资产说明**
+
+          - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区镜像（systemd-boot FAT，按屏分两份，各自激活自己的 dtb）
+
+          - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：两个 U-Boot 镜像
+
+          - `ubuntu-24.04-server-sm7150-davinci-rootfs.img`：noble rootfs
+
+          - `ubuntu-26.04-server-sm7150-davinci-rootfs.img`：resolute rootfs
+
+          - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包（dpkg -i 手动安装/更新，headers 供编译第三方模块）
+
+          - （超 2GiB 的 rootfs 自动带 `.xz`/`.gz` 后缀，刷前解压）
+
+
+          刷机顺序（按屏选对应镜像，visionox = 维信诺屏 / samsung = 三星屏）：
+
+          ```
+
+          fastboot erase dtbo
+
+          fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+
+          fastboot flash cache boot-sm7150-davinci-<屏>.img
+
+          fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+
+          fastboot reboot
+
+          ```
+
+          rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
+
+
+          已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+
+          '
+  rk3588:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+    - name: Checkout this repo (contains rk3588 assets)
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Install host dependencies
+      run: "set -euxo pipefail\n# apt-get update 偶发失败，加重试\nfor i in 1 2 3; do\n  sudo apt-get update -y && break\n  echo \"::warning::apt-get update failed, retry $i/3\"\n  sleep 10\ndone\n# 必需包：缺任何一个都会让后续步骤失败\nsudo apt-get install -y --no-install-recommends \\\n  build-essential bc bison flex libssl-dev libgnutls28-dev \\\n  libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \\\n  liblz4-tool python3-pyelftools \\\n  debhelper libelf-dev libdw-dev \\\n  qemu-user-static qemu-utils debootstrap \\\n  e2fsprogs dosfstools mtools \\\n  parted fdisk wget curl unzip zip git rsync\n# 可选包：装不上不阻塞构建（binfmt-support / android-sdk 在部分镜像不可用）\nfor p in binfmt-support android-sdk-libsparse-utils; do\n  sudo apt-get install -y --no-install-recommends \"$p\" \\\n    || echo \"::warning::optional package $p unavailable, skipping\"\ndone\n"
+    - name: Ensure aarch64 binfmt handler
+      run: "set -euxo pipefail\nshopt -s nullglob\nhandlers=(/proc/sys/fs/binfmt_misc/*aarch64*)\nif [ ${#handlers[@]} -eq 0 ]; then\n  docker run --rm --privileged tonistiigi/binfmt --install arm64\nfi\ntest -x /usr/bin/qemu-aarch64-static\n"
+    - name: Resolve refs
+      run: "set -euo pipefail\nKERNEL_REF_SET=\"\"\nif [ \"${{ inputs.rk3588_kernel_ref }}\" != \"latest\" ]; then\n  KERNEL_REF_SET=\"${{ inputs.rk3588_kernel_ref }}\"\n  echo \"KERNEL_REF=$KERNEL_REF_SET\" >> \"$GITHUB_ENV\"\nelse\n  RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/linux.git \\\n    | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)\n  test -n \"$RESOLVED\"\n  KERNEL_REF_SET=\"$RESOLVED\"\n  echo \"KERNEL_REF=$KERNEL_REF_SET\" >> \"$GITHUB_ENV\"\nfi\nUBOOT_REF_SET=\"\"\nif [ \"${{ inputs.rk3588_uboot_ref }}\" != \"latest\" ]; then\n  UBOOT_REF_SET=\"${{ inputs.rk3588_uboot_ref }}\"\n  echo \"UBOOT_REF=$UBOOT_REF_SET\" >> \"$GITHUB_ENV\"\nelse\n  RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/u-boot.git \\\n    | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)\n  test -n \"$RESOLVED\"\n  UBOOT_REF_SET=\"$RESOLVED\"\n  echo \"UBOOT_REF=$UBOOT_REF_SET\" >> \"$GITHUB_ENV\"\nfi\necho \"::notice::kernel_ref=$KERNEL_REF_SET uboot_ref=$UBOOT_REF_SET\"\n"
+    - name: Clone mainline kernel source
+      run: "set -euxo pipefail\ncd \"$RUNNER_TEMP\"\ngit clone --depth 1 --branch \"$KERNEL_REF\" https://github.com/pathpass2/linux.git kernel\necho \"KERNEL_SRC=$RUNNER_TEMP/kernel\" >> \"$GITHUB_ENV\"\necho \"KVER=$(make -C \"$RUNNER_TEMP/kernel\" kernelversion 2>/dev/null \\\n  | grep -E '^[0-9]+\\.[0-9]+' | head -n1)\" >> \"$GITHUB_ENV\"\n"
+    - name: Configure and build kernel (vmlinux / Image / dtbs / modules)
+      run: "set -euxo pipefail\ncd \"$KERNEL_SRC\"\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" rk3588_defconfig\n./scripts/config --set-str CONFIG_LOCALVERSION \"\"\n./scripts/config --disable CONFIG_LOCALVERSION_AUTO\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" olddefconfig\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" -j\"$(nproc)\" \\\n  vmlinux Image modules\n# 只编译 rk3588 系列 dtb：主线 px30 设备树引用缺失头文件会让 make dtbs 整体失败\ncd \"$KERNEL_SRC/arch/arm64/boot/dts/rockchip\"\nRK3588_DTBS=\"\"\nfor dts in rk3588*.dts; do\n  [ -e \"$dts\" ] || continue\n  RK3588_DTBS=\"$RK3588_DTBS rockchip/${dts%.dts}.dtb\"\ndone\ncd \"$KERNEL_SRC\"\necho \"::notice::rk3588 dtbs:$RK3588_DTBS\"\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" -j\"$(nproc)\" $RK3588_DTBS\nmkdir -p \"$RUNNER_TEMP/kernel-out/modules\"\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" \\\n  modules_install INSTALL_MOD_PATH=\"$RUNNER_TEMP/kernel-out/modules\"\n# 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /\n# linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用\nmake ARCH=arm64 CROSS_COMPILE=\"$CROSS_COMPILE\" \\\n  bindeb-pkg KDEB_OPTIONS=\"-d\" -j\"$(nproc)\"\nmkdir -p \"$RUNNER_TEMP/kernel-debs\"\ncp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \\\n  \"$RUNNER_TEMP/kernel-debs/\" 2>/dev/null || true\nls -lh \"$RUNNER_TEMP/kernel-debs\"\nKVER_ACTUAL=$(basename \"$(find \"$RUNNER_TEMP/kernel-out/modules/lib/modules\" -mindepth 1 -maxdepth 1 -type d | head -n1)\")\necho \"KVER=$KVER_ACTUAL\" >> \"$GITHUB_ENV\"\necho \"::notice::kernel version = $KVER_ACTUAL\"\ntest -s arch/arm64/boot/Image\ntest -s arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb\nls -lh arch/arm64/boot/Image \\\n  arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb\n"
+    - name: Clone U-Boot source
+      run: 'set -euxo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        git clone --depth 1 --branch "$UBOOT_REF" https://github.com/pathpass2/u-boot.git uboot
+
+        echo "UBOOT_SRC=$RUNNER_TEMP/uboot" >> "$GITHUB_ENV"
+
+        '
+    - name: Build U-Boot (u-boot.itb + idbloader.img)
+      run: "set -euxo pipefail\ncd \"$UBOOT_SRC\"\nmake ARCH=arm CROSS_COMPILE=\"$CROSS_COMPILE\" rk3588-evb4-lpddr4-v10_defconfig\nmake ARCH=arm CROSS_COMPILE=\"$CROSS_COMPILE\" -j\"$(nproc)\" \\\n  BL31=./rk3588-atf-bl31 \\\n  ROCKCHIP_TPL=./rkbin/bin/rk35/rk3588_ddr_lp4_2112MHz_lp5_2736MHz_v1.11.bin\ntest -f u-boot.itb\ncat spl/u-boot-spl.bin >> idbloader.img\ntest -s idbloader.img\nls -lh u-boot.itb idbloader.img\n"
+    - name: Stage boot kernel artifacts (Image + dtb)
+      run: 'set -euxo pipefail
+
+        STAGE="$RUNNER_TEMP/bootstage"
+
+        mkdir -p "$STAGE/dtb/rockchip"
+
+        # armbian boot.scr 加载 /Image（不是 vmlinuz）
+
+        cp "$KERNEL_SRC/arch/arm64/boot/Image" "$STAGE/Image"
+
+        cp "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/"rk3588*.dtb "$STAGE/dtb/rockchip/"
+
+        # 参考 tspi 流程：编辑 dtb 删除厂商分区引用（mmcblk0p3 与 armbian 分区布局冲突）
+
+        DTB="$STAGE/dtb/rockchip/rk3588-evb4-lpddr4-v10.dtb"
+
+        dtc -I dtb -O dts "$DTB" -o "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+
+        sed -i ''/mmcblk0p3/d'' "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+
+        dtc -I dts -O dtb "$STAGE/rk3588-evb4-lpddr4-v10.dts" -o "$DTB"
+
+        rm -f "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+
+        # .config 一并放进 boot 分区（armbian 更新惯例）
+
+        cp "$KERNEL_SRC/.config" "$STAGE/config"
+
+        echo "BOOT_STAGE=$STAGE" >> "$GITHUB_ENV"
+
+        ls -lh "$STAGE/Image" "$STAGE/config"; ls "$STAGE/dtb/rockchip/" | head
+
+        '
+    - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
+      env:
+        APT_MIRROR: ${{ inputs.apt_mirror }}
+        USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
+      run: "set -euxo pipefail\nSTAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)\necho \"STAMP=$STAMP\" >> \"$GITHUB_ENV\"\necho \"RELEASE_TAG=ubuntu-rk3588-evb4-$STAMP\" >> \"$GITHUB_ENV\"\n\ncleanup() {\n  local rc=$?; set +e\n  sudo rm -f \"$MNT/usr/bin/qemu-aarch64-static\"\n  sudo umount -R \"$MNT\" 2>/dev/null\n  if mountpoint -q \"$MNT\"; then sleep 2; sudo fuser -km \"$MNT\" 2>/dev/null; sudo umount -R \"$MNT\"; fi\n  sudo sync; return $rc\n}\ntrap cleanup EXIT\n\ncase \"${{ inputs.rootfs_versions }}\" in\n  24.04+26.04) VERS=\"24.04 26.04\" ;;\n  24.04) VERS=\"24.04\" ;;\n  26.04) VERS=\"26.04\" ;;\n  *) echo \"::error::unsupported rootfs_versions\"; exit 1 ;;\nesac\n\ncat > \"$RUNNER_TEMP/configure-chroot.sh\" <<'CHROOT_EOF'\n#!/bin/bash\nset -euxo pipefail\nexport DEBIAN_FRONTEND=noninteractive\nexport LC_ALL=C\n\necho \"=========== APT 源 ===========\"\nif ! apt-get update; then\n  sed -i \"s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g\" /etc/apt/sources.list\n  apt-get update\nfi\ncat > /etc/apt/preferences.d/nosnap.pref <<'PREF'\nPackage: snapd\nPin: release a=*\nPin-Priority: -10\nPREF\ngetent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true\n\necho \"=========== 基础软件包 ===========\"\napt-get install -y --no-install-recommends \\\n  locales tzdata console-setup kbd \\\n  sudo vim nano less curl wget ca-certificates \\\n  openssh-server openssh-client \\\n  network-manager wpasupplicant wireless-regdb rfkill iw \\\n  bluez bluez-tools bluetooth \\\n  linux-firmware linux-base kmod initramfs-tools \\\n  usbutils i2c-tools ethtool net-tools iputils-ping \\\n  systemd-timesyncd zram-tools htop fdisk \\\n  cloud-guest-utils \\\n  build-essential git pkg-config libudev-dev\n\necho \"=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）===========\"\n# 顺序参考 mi5s：先 libc-dev，再 image，最后 headers\ndpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true\ndpkg -i /tmp/debs/linux-image-*.deb 2>/dev/null || true\ndpkg --configure -a || true\ndpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true\ndpkg --configure -a || true\nls -l /usr/src/ 2>/dev/null || true\n\necho \"=========== 内核模块 / 固件 ===========\"\ncp -a /tmp/modules/lib/modules/. /lib/modules/\ncp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true\n\necho \"=========== 裁剪 modules / firmware / 文档 ===========\"\nfind /lib/modules -name '*.ko' -type f -exec sh -c 'strip --strip-debug \"$1\" 2>/dev/null || true' _ {} \\;\nM=/lib/modules/$KVER/kernel\nrm -rf \"$M/drivers/media\" \"$M/drivers/gpu/drm/rockchip\" \\\n       \"$M/drivers/accel\" \"$M/drivers/staging/rk-npu\" \\\n       \"$M/sound/soc/rockchip\" 2>/dev/null || true\nrm -rf /usr/share/doc /usr/share/man /usr/share/info\nfind /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true\ncd /lib/firmware\nfor d in intel radeon amdgpu qcom mediatek qca atheros mrvl msm freescale ti qlogic; do\n  rm -rf \"$d\" 2>/dev/null || true\ndone\ndepmod -a \"$KVER\" || true\n\necho \"=========== 用户与登录 ===========\"\nif ! id \"$USER_NAME\" >/dev/null 2>&1; then useradd -m -s /bin/bash \"$USER_NAME\"; fi\necho \"${USER_NAME}:${USER_PASSWORD}\" | chpasswd\nfor g in sudo video input audio dialout plugdev; do\n  getent group \"$g\" >/dev/null && usermod -aG \"$g\" \"$USER_NAME\" || true\ndone\necho \"${USER_NAME} ALL=(ALL) NOPASSWD:ALL\" > \"/etc/sudoers.d/${USER_NAME}\"\nchmod 440 \"/etc/sudoers.d/${USER_NAME}\"\ninstall -d -m 700 -o \"$USER_NAME\" -g \"$USER_NAME\" \"/home/${USER_NAME}/.ssh\"\ninstall -m 600 -o \"$USER_NAME\" -g \"$USER_NAME\" /dev/null \"/home/${USER_NAME}/.ssh/authorized_keys\"\ninstall -d /etc/ssh/sshd_config.d\ncat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'\nPasswordAuthentication yes\nPermitRootLogin no\nSSHCONF\nmkdir -p /etc/systemd/system/getty@tty1.service.d\ncat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'\n[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --noclear %I $TERM\nGETTY\n\necho \"=========== 网络 /\
+        \ 时区 ===========\"\necho \"rk3588\" > /etc/hostname\nmkdir -p /etc/netplan\ncat > /etc/netplan/00-ethernet.yaml <<'NP'\nnetwork:\n  version: 2\n  renderer: NetworkManager\n  ethernets:\n    wired:\n      match:\n        name:\n          - \"eth*\"\n          - \"en*\"\n      dhcp4: true\n      dhcp6: true\nNP\nchmod 600 /etc/netplan/00-ethernet.yaml\nln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime\necho Asia/Shanghai > /etc/timezone\nfor loc in zh_CN.UTF-8 en_US.UTF-8; do\n  grep -q \"^$loc\" /etc/locale.gen || echo \"$loc UTF-8\" >> /etc/locale.gen\ndone\nlocale-gen\nupdate-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8\n\necho \"=========== 禁用 systemd-repart（否则会自动建第三个分区打乱 uboot）===========\"\nfor f in /lib/systemd/system/systemd-repart.service \\\n         /lib/systemd/system/systemd-repart@.service \\\n         /usr/lib/systemd/system/systemd-repart.service; do\n  [ -e \"$f\" ] && mv \"$f\" \"$f.bak\" && echo \"disabled $f\"\ndone\nsystemctl disable systemd-repart.service 2>/dev/null || true\n\necho \"=========== /etc/fstab（boot + rootfs 按 UUID 挂载）===========\"\ncat > /etc/fstab <<FSTAB\nUUID=$ROOT_UUID / ext4 defaults,noatime 0 1\nUUID=$BOOT_UUID /boot ext4 defaults,noatime 0 2\nFSTAB\n\necho \"=========== 首次启动扩容 rootfs（分区 2）===========\"\ncat > /usr/local/sbin/grow-rootfs.sh <<'GROW'\n#!/bin/bash\nLOCKFILE=\"/var/.resize-done\"\n[ -f \"$LOCKFILE\" ] && exit 0\nROOT_DEV=$(findmnt -n -o SOURCE /)\nMMC_DEV=$(lsblk -no PKNAME \"$ROOT_DEV\" 2>/dev/null)\n[ -z \"$MMC_DEV\" ] && exit 0\ncase \"$MMC_DEV\" in mmcblk*|sd*|nvme*) ;; *) exit 0 ;; esac\nif echo \"yes\" | parted ---pretend-input-tty \"/dev/$MMC_DEV\" unit s resizepart 2 100%; then\n  resize2fs \"$ROOT_DEV\" || true\n  touch \"$LOCKFILE\"\nfi\nexit 0\nGROW\nchmod +x /usr/local/sbin/grow-rootfs.sh\ncat > /etc/systemd/system/grow-rootfs.service <<'GSVC'\n[Unit]\nDescription=One-time rootfs partition resize\nAfter=local-fs.target\nBefore=sysinit.target\nConditionPathExists=/usr/local/sbin/grow-rootfs.sh\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/sbin/grow-rootfs.sh\n[Install]\nWantedBy=multi-user.target\nGSVC\n\necho \"=========== 开机自启 ===========\"\nsystemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service\nfor s in bootmac@bluetooth.service; do\n  systemctl enable \"$s\" 2>/dev/null || true\ndone\nmkdir -p /etc/systemd/system-preset\ncat > /etc/systemd/system-preset/00-local-enable.preset <<'PRESET'\nenable bluetooth.service\nPRESET\n\necho \"=========== initramfs（boot 分区要用）===========\"\nsed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true\nupdate-initramfs -c -k \"$KVER\"\n\necho \"=========== 清除 snap / cloud-init ===========\"\napt-get purge -y snapd cloud-init 2>/dev/null || true\nrm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud\nrm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true\n\necho \"=========== fastfetch（root + pathpass2 账户）===========\"\ncp /tmp/fastfetch/fastfetch /usr/bin/fastfetch\nchmod 755 /usr/bin/fastfetch\nfor home in /root \"/home/$USER_NAME\"; do\n  [ -d \"$home\" ] || continue\n  mkdir -p \"$home/.config/fastfetch/ascii\"\n  cp /tmp/fastfetch/config.jsonc \"$home/.config/fastfetch/config.jsonc\"\n  cp /tmp/fastfetch/ascii/ascii_1.txt \"$home/.config/fastfetch/ascii/ascii_1.txt\"\n  chown -R root:root \"$home/.config/fastfetch\"\ndone\ngrep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile\ngrep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc\n\necho \"=========== 断言 ===========\"\nfor f in /lib/modules/\"$KVER\" /boot/initrd.img-\"$KVER\"; do\n  [ -e \"$f\" ] || { echo \"missing $f\"; exit 1; }\ndone\napt-get clean\nrm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*\necho \"Ubuntu Server for RK3588 EVB4-LP4-V10\" > /etc/motd\necho \"=========== done ===========\"\nCHROOT_EOF\n\nOUT=\"$GITHUB_WORKSPACE/output\"; mkdir -p \"$OUT\"\n\nfor VER in $VERS; do\n  case \"$VER\" in\n    24.04) SUITE=noble ;;\n    26.04) SUITE=resolute\
+        \ ;;\n    *) echo \"::error::unsupported version $VER\"; exit 1 ;;\n  esac\n  echo \"=========== building rootfs Ubuntu $VER ($SUITE) ===========\"\n\n  UBUNTU_BASE=$(curl -fsSL \"https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/\" \\\n    | grep -o \"ubuntu-base-${VER}[^\\\"']*-base-arm64.tar.gz\" | head -n1)\n  test -n \"$UBUNTU_BASE\" || { echo \"::error::no ubuntu-base tarball for $VER\"; exit 1; }\n  curl -fL --retry 3 \\\n    \"https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}\" \\\n    -o /tmp/ubuntu-base.tar.gz\n\n  ROOTFS_IMG=\"$OUT/rootfs-${VER}.img\"\n  qemu-img create -f raw \"$ROOTFS_IMG\" \"$BUILD_IMG_SIZE\"\n  mkfs.ext4 -F -L \"rootfs\" -U \"$ROOT_UUID\" \"$ROOTFS_IMG\"\n  UUID_NOW=$(blkid -o value -s UUID \"$ROOTFS_IMG\")\n  [ \"$UUID_NOW\" = \"$ROOT_UUID\" ] || { echo \"::error::UUID mismatch $UUID_NOW\"; exit 1; }\n\n  sudo mkdir -p \"$MNT\"\n  sudo mount -o loop \"$ROOTFS_IMG\" \"$MNT\"\n  sudo tar -xzf /tmp/ubuntu-base.tar.gz -C \"$MNT\"\n  sudo cp /usr/bin/qemu-aarch64-static \"$MNT/usr/bin/\"\n  sudo cp /etc/resolv.conf \"$MNT/etc/resolv.conf\"\n  for d in proc sys dev dev/pts; do sudo mount --bind \"/$d\" \"$MNT/$d\"; done\n\n  sudo rm -f \"$MNT/etc/apt/sources.list.d/ubuntu.sources\"\n  printf '%s\\n' \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse\" \\\n    \"deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse\" \\\n    | sudo tee \"$MNT/etc/apt/sources.list\" > /dev/null\n\n  sudo cp \"$RUNNER_TEMP/configure-chroot.sh\" \"$MNT/tmp/\"\n  sudo mkdir -p \"$MNT/tmp/modules/lib/modules\" \"$MNT/tmp/firmware\" \"$MNT/tmp/debs\"\n  sudo cp -a \"$RUNNER_TEMP/kernel-out/modules/lib/modules/.\" \"$MNT/tmp/modules/lib/modules/\"\n  # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）\n  # fastfetch 资产（root + pathpass2 账户登录自动显示）\n  sudo mkdir -p \"$MNT/tmp/fastfetch/ascii\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/fastfetch\" \"$MNT/tmp/fastfetch/\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc\" \"$MNT/tmp/fastfetch/\"\n  sudo cp \"$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt\" \"$MNT/tmp/fastfetch/ascii/\"\n  sudo cp \"$RUNNER_TEMP/kernel-debs/.\" \"$MNT/tmp/debs/\"\n  if [ -d \"$GITHUB_WORKSPACE/rk3588/firmware\" ]; then\n    sudo cp -a \"$GITHUB_WORKSPACE/rk3588/firmware/.\" \"$MNT/tmp/firmware/\"\n  fi\n  sudo chroot \"$MNT\" env \\\n    SUITE=\"$SUITE\" KVER=\"$KVER\" \\\n    APT_MIRROR=\"$APT_MIRROR\" USER_NAME=\"$USER_NAME\" \\\n    USER_PASSWORD=\"$USER_PASSWORD\" \\\n    ROOT_UUID=\"$ROOT_UUID\" BOOT_UUID=\"$BOOT_UUID\" \\\n    /bin/bash /tmp/configure-chroot.sh\n\n  # 提取 initrd 供 boot 分区生成 uInitrd（两版各自一份）\n  sudo cp \"$MNT/boot/initrd.img-$KVER\" \"$OUT/initrd-${VER}.img\"\n\n  # 记录实际 rootfs 用量（KiB），最终镜像按此 + 余量决定大小\n  USED_KIB=$(sudo du -sk --exclude=/proc --exclude=/sys --exclude=/dev \"$MNT\" 2>/dev/null | awk '{print $1}' || true)\n  KEY=$(echo \"$VER\" | tr '.' '_')\n  echo \"ROOTFS_KIB_${KEY}=$USED_KIB\" >> \"$GITHUB_ENV\"\n  echo \"::notice::rootfs $VER used $((USED_KIB/1024)) MiB\"\n\n  sudo rm -rf \"$MNT/tmp/modules\" \"$MNT/tmp/firmware\" \"$MNT/tmp/debs\" \"$MNT/tmp/fastfetch\" \"$MNT/tmp/configure-chroot.sh\"\n  set +e; e2fsck -f -y \"$ROOTFS_IMG\"; rc=$?; set -e\n  [ \"$rc\" -lt 4 ] || { echo \"::error::fs errors on $VER rootfs\"; exit 1; }\n  sudo umount -R \"$MNT\" 2>/dev/null || true\n  echo \"::notice::rootfs $VER -> $ROOTFS_IMG\"\ndone\n"
+    - name: Assemble full disk images (idbloader + u-boot + boot + rootfs)
+      run: "set -euxo pipefail\nOUT=\"$GITHUB_WORKSPACE/output\"\ncleanup() { set +e; sudo umount /tmp/fullp2 2>/dev/null; sudo umount /tmp/fullp1 2>/dev/null; sudo umount /tmp/rootfs-src 2>/dev/null; sudo losetup -d \"$LOOPDEV\" 2>/dev/null; sudo rm -rf /tmp/fullp1 /tmp/fullp2 /tmp/rootfs-src; }\ntrap cleanup EXIT\n\ncase \"${{ inputs.rootfs_versions }}\" in\n  24.04+26.04) VERS=\"24.04 26.04\" ;;\n  24.04) VERS=\"24.04\" ;;\n  26.04) VERS=\"26.04\" ;;\nesac\n\n# 使用仓库 rk3588/ 里从实际 armbian 镜像提取的引导文件：\n#   boot.scr（标准 armbian 脚本，加载 /Image、/uInitrd、/dtb/${fdtfile}）\n#   armbianEnv.txt（rootdev/fdtfile 等，UUID 由下方 sed 替换）\n#   extlinux.conf（distro boot 兜底）\nASSETS=\"$GITHUB_WORKSPACE/rk3588\"\ntest -s \"$ASSETS/boot.scr\" && test -s \"$ASSETS/armbianEnv.txt\"\n\nfor VER in $VERS; do\n  echo \"=========== assembling 3588-ubuntu${VER}.img ===========\"\n  ROOTFS_IMG=\"$OUT/rootfs-${VER}.img\"\n  test -s \"$ROOTFS_IMG\"\n\n  # uInitrd（gzip 压缩的 initrd.img 用 mkimage 包装）\n  mkimage -A arm64 -O linux -T ramdisk -C gzip -a 0 -e 0 -n uInitrd \\\n    -d \"$OUT/initrd-${VER}.img\" \"$RUNNER_TEMP/uInitrd-${VER}\"\n\n  # 镜像大小：16MiB bootloader 区 + 512MiB boot + 实际 rootfs 用量 + 1GiB 余量\n  KEY=$(echo \"$VER\" | tr '.' '_')\n  eval USED_KIB=\\$ROOTFS_KIB_${KEY}\n  [ -n \"$USED_KIB\" ] && [ \"$USED_KIB\" -gt 0 ] || { echo \"::error::missing rootfs size for $VER\"; exit 1; }\n  ROOT_MIB=$(( USED_KIB / 1024 + 2048 ))\n  DISK_MIB=$(( 16 + BOOT_MIB + ROOT_MIB ))\n  ROOTFS_END=$(( BOOT_START_SEC + BOOT_MIB * 2048 - 1 ))   # boot 分区末扇区\n\n  FULL=\"$OUT/3588-ubuntu${VER}.img\"\n  truncate -s \"${DISK_MIB}MiB\" \"$FULL\"\n  # 用 parted 建 GPT（gptfdisk 在部分 runner 源不可用）\n  parted -s \"$FULL\" mklabel gpt\n  # 分区 1 boot：16MiB 起，512MiB；分区 2 rootfs：528MiB 起到末尾\n  parted -s \"$FULL\" mkpart BOOT  ${BOOT_START_SEC}s ${ROOTFS_END}s\n  parted -s \"$FULL\" mkpart ROOTFS $((ROOTFS_END+1))s 100%\n  parted -s \"$FULL\" set 1 boot on\n\n  # 写入 bootloader（Rockchip 固定偏移；分完区后写，notrunc 保长度）\n  dd if=\"$UBOOT_SRC/idbloader.img\" of=\"$FULL\" bs=512 seek=64   conv=fsync,notrunc status=none\n  dd if=\"$UBOOT_SRC/u-boot.itb\"    of=\"$FULL\" bs=512 seek=16384 conv=fsync,notrunc status=none\n\n  # 关联 loop 并格式化\n  LOOPDEV=$(sudo losetup -fP --show \"$FULL\")\n  sudo mkfs.ext4 -F -q -L BOOT -U \"$BOOT_UUID\" -b 4096 -m 0 \"${LOOPDEV}p1\"\n  sudo mkfs.ext4 -F -q -L ROOTFS -U \"$ROOT_UUID\" -b 4096 -m 0 \"${LOOPDEV}p2\"\n\n  # 同步 rootfs 内容\n  sudo mkdir -p /tmp/rootfs-src /tmp/fullp2 /tmp/fullp1\n  sudo mount -o loop,ro \"$ROOTFS_IMG\" /tmp/rootfs-src\n  sudo mount -o rw \"${LOOPDEV}p2\" /tmp/fullp2\n  sudo rsync -aS --delete /tmp/rootfs-src/ /tmp/fullp2/\n  sudo umount /tmp/rootfs-src\n\n  # 写入 boot 分区（真实 armbian 布局：Image + uInitrd + dtb + boot.scr + armbianEnv.txt）\n  sudo mount -o rw \"${LOOPDEV}p1\" /tmp/fullp1\n  sudo cp \"$BOOT_STAGE/Image\" /tmp/fullp1/Image\n  sudo ln -sf Image /tmp/fullp1/vmlinuz\n  sudo cp \"$RUNNER_TEMP/uInitrd-${VER}\" /tmp/fullp1/uInitrd\n  sudo mkdir -p /tmp/fullp1/dtb/rockchip\n  sudo cp \"$BOOT_STAGE/dtb/rockchip/\"*.dtb /tmp/fullp1/dtb/rockchip/\n  # armbian boot.scr（原样使用，从 armbianEnv.txt 读参数）\n  sudo cp \"$ASSETS/boot.scr\" /tmp/fullp1/boot.scr\n  sudo cp \"$ASSETS/boot.cmd\" /tmp/fullp1/boot.cmd\n  # armbianEnv.txt：替换 rootdev UUID 为本镜像 rootfs，确保 fdtfile 正确\n  sudo sed \"s|^rootdev=.*|rootdev=UUID=$ROOT_UUID|; \\\n            s|^fdtfile=.*|fdtfile=rockchip/rk3588-evb4-lpddr4-v10.dtb|; \\\n            s|^rootfstype=.*|rootfstype=ext4|\" \\\n    \"$ASSETS/armbianEnv.txt\" > /tmp/armbianEnv.new\n  sudo cp /tmp/armbianEnv.new /tmp/fullp1/armbianEnv.txt\n  # extlinux.conf 兜底（distro boot）\n  sudo mkdir -p /tmp/fullp1/extlinux\n  sudo sed \"s|root=UUID=[a-f0-9-]*|root=UUID=$ROOT_UUID|g; \\\n            s|FDT /dtb/rockchip/.*|FDT /dtb/rockchip/rk3588-evb4-lpddr4-v10.dtb|; \\\n            s|LINUX /Image|LINUX /Image|\" \\\n    \"$ASSETS/extlinux.conf\" > /tmp/extlinux.conf.new\n  sudo cp /tmp/extlinux.conf.new /tmp/fullp1/extlinux/extlinux.conf\n  sync\n  sudo umount /tmp/fullp1\n  sudo umount /tmp/fullp2\n  sudo losetup -d \"$LOOPDEV\"\n\n  # 分卷（GitHub Release\
+        \ 单文件 2GiB 上限）\n  rm -f \"$FULL\".part*\n  split -b 1900M -d -a 2 \"$FULL\" \"$FULL.part\"\n  rm -f \"$FULL\"\n  echo \"::notice::full image $VER (${DISK_MIB}MiB) -> $(ls \"$FULL\".part* | xargs -n1 basename | tr '\\n' ' ')\"\ndone\n"
+    - name: Verify and package release assets
+      run: "set -euxo pipefail\nOUT=\"$GITHUB_WORKSPACE/output\"\nfind \"$OUT\" -maxdepth 1 -type f -printf '%f  %s bytes\\n' | sort\ntest -f \"$OUT/MiniLoaderAll.bin\" || cp \"$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin\" \"$OUT/MiniLoaderAll.bin\"\n# 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）\ncp -f \"$RUNNER_TEMP/kernel-debs/.\" \"$OUT/\"\n# 中间产物不上传\nrm -f \"$OUT\"/rootfs-*.img \"$OUT\"/initrd-*.img \"$OUT\"/bootfs-*.img\ncat > \"$OUT/README.txt\" <<EOF\nUbuntu Server (24.04 + 26.04) 完整镜像 — RK3588 EVB4-LP4-V10\n内核: pathpass2/linux $KVER (rk3588_defconfig)\nU-Boot: pathpass2/u-boot (BL31 + DDR TPL v1.11)\nrootfs UUID: $ROOT_UUID   boot UUID: $BOOT_UUID\n镜像大小按实际 rootfs 用量决定，boot 分区固定 512MiB。\n\n=== 镜像结构（GPT）===\n  前 16MiB : bootloader（idbloader@32KB, u-boot.itb@8MB，已裸写进镜像）\n  分区 1   : BOOT   ext4 512MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）\n  分区 2   : ROOTFS ext4（Ubuntu Server + 内核模块 + 固件；首次启动自动扩容到介质最大）\n\n=== 合并分卷 ===\n  cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img\n  cat 3588-ubuntu26.04.img.part* > 3588-ubuntu26.04.img\n\n=== 整盘刷机（二选一）===\n  Linux:\n    rkdeveloptool db MiniLoaderAll.bin\n    rkdeveloptool wl 0 3588-ubuntu24.04.img      # 或 26.04\n    rkdeveloptool rd\n  Windows: 瑞芯微 upgrade_tool → Loader 模式 → 整盘烧录合并后的 img\n\nMiniLoaderAll.bin : 瑞芯微 Loader 模式初始化镜像（单独提供）\n默认用户: $USER_NAME  密码: ROOTFS_PASSWORD secret（未设置则 1234）\n网络: netplan (renderer=NetworkManager)；WiFi/蓝牙固件已内置\nEOF\necho \"===== final release assets =====\"\nfind \"$OUT\" -maxdepth 1 -type f -printf '%f  %s bytes\\n' | sort\n"
+    - name: Upload release
+      uses: ncipollo/release-action@v1
+      with:
+        tag: ${{ env.RELEASE_TAG }}
+        name: Ubuntu Server 完整镜像 (24.04 + 26.04) — RK3588 EVB4
+        artifacts: '${{ github.workspace }}/output/3588-ubuntu24.04.img.part*
+
+          ${{ github.workspace }}/output/3588-ubuntu26.04.img.part*
+
+          ${{ github.workspace }}/output/linux-headers-*.deb
+
+          ${{ github.workspace }}/output/linux-image-*.deb
+
+          ${{ github.workspace }}/output/linux-libc-dev-*.deb
+
+          ${{ github.workspace }}/output/MiniLoaderAll.bin
+
+          ${{ github.workspace }}/output/README.txt
+
+          '
+        allowUpdates: true
+        removeArtifacts: true
+        makeLatest: true
+        commit: ${{ github.sha }}
+        token: ${{ secrets.GITHUB_TOKEN }}
+        body: 'Ubuntu ARM64 Server **完整整盘镜像** for **RK3588 EVB4-LP4-V10**。内核 / U-Boot 源码编译，idbloader + u-boot.itb + boot 分区 + rootfs 分区全部打包进一个 img。
+
+
+          | 项目 | 值 |
+
+          |---|---|
+
+          | rootfs UUID | `${{ env.ROOT_UUID }}` |
+
+          | boot UUID | `${{ env.BOOT_UUID }}` |
+
+          | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+
+          | U-Boot 源码 | `pathpass2/u-boot` `${{ inputs.rk3588_uboot_ref }}` |
+
+          | 构建时间 | ${{ env.STAMP }} CST |
+
+
+          **资产**
+
+          - `3588-ubuntu24.04.img.part*`：Ubuntu 24.04 (noble) 完整镜像分卷
+
+          - `3588-ubuntu26.04.img.part*`：Ubuntu 26.04 (resolute) 完整镜像分卷
+
+          - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包（dpkg -i 手动安装/更新，headers 供编译第三方模块）
+
+          - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
+
+          - `README.txt`：合并与整盘刷机说明
+
+
+          **合并分卷**（GitHub 单文件 2GiB 限制）：`cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img`
+
+
+          **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
+
+
+          GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 512MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
+
+          内核 deb：`linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`（dpkg -i 手动更新）
+
+          '
