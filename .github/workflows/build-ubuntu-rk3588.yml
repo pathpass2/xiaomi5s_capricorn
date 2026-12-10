@@ -73,6 +73,7 @@ jobs:
             build-essential bc bison flex libssl-dev libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             liblz4-tool python3-pyelftools \
+            debhelper libelf-dev libdw-dev \
             qemu-user-static qemu-utils debootstrap \
             e2fsprogs dosfstools mtools \
             parted fdisk wget curl unzip zip git rsync
