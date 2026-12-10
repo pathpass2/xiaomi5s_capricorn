@@ -165,6 +165,10 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
           # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
+          # bindeb-pkg 会重编全部 rockchip dtb，px30 dtsi 的相对 include 解析不到，复制头文件兜底
+          mkdir -p "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media"
+          cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
+             "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=gcc HOSTCXX=g++ \
             HOSTCFLAGS="-idirafter /usr/include" -j"$(nproc)"
