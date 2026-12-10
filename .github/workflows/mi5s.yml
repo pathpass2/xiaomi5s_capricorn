@@ -1,4 +1,4 @@
-name: mi5s
+name: Build Ubuntu Server — Xiaomi Mi 5s (capricorn) 0026 MSM8996
 on:
   repository_dispatch:
   workflow_dispatch:
