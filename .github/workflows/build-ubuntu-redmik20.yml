@@ -195,9 +195,9 @@ jobs:
       - name: Prepare firmware (from repo sm7150/firmware)
         run: |
           set -euxo pipefail
-          mkdir -p "$RUNNER_TEMP/firmware"
+          mkdir -p "$RUNNER_TEMP/fwusr"
           cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
-          echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
+          echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
         run: |
