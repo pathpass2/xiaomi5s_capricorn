@@ -71,7 +71,7 @@ jobs:
           echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-backports main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
           sudo dpkg --add-architecture arm64
           sudo -E apt-get -qq update || true
-          sudo -E apt-get -qq install -y binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch zip e2fsprogs qemu-utils
+          sudo -E apt-get -qq install -y libc6-dev binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch zip e2fsprogs qemu-utils
           sudo -E apt-get -qq autoremove --purge
           sudo -E apt-get -qq clean
           sudo timedatectl set-timezone "$TZ"

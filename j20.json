@@ -2,21 +2,21 @@
   "total_count": 1,
   "jobs": [
     {
-      "id": 149108348893,
-      "run_id": 48533977540,
+      "id": 149115179164,
+      "run_id": 48535929283,
       "workflow_name": "Build Ubuntu Server — Redmi K20 (sm7150 / davinci) [full source build]",
       "head_branch": "main",
-      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48533977540",
+      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48535929283",
       "run_attempt": 1,
-      "node_id": "CR_kwDOVgygJc8AAAAit4zX3Q",
-      "head_sha": "c87d1e41d0dbf3daf4da5239a80cdcebb959bed4",
-      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149108348893",
-      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48533977540/job/149108348893",
+      "node_id": "CR_kwDOVgygJc8AAAAit_UQnA",
+      "head_sha": "456fc79e77adac1af2521a295a85c863c3a1c041",
+      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149115179164",
+      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48535929283/job/149115179164",
       "status": "completed",
       "conclusion": "failure",
-      "created_at": "2026-12-10T11:18:01Z",
-      "started_at": "2026-12-10T11:18:04Z",
-      "completed_at": "2026-12-10T11:18:53Z",
+      "created_at": "2026-12-10T11:29:42Z",
+      "started_at": "2026-12-10T11:29:44Z",
+      "completed_at": "2026-12-10T11:56:52Z",
       "name": "build",
       "steps": [
         {
@@ -24,152 +24,152 @@
           "status": "completed",
           "conclusion": "success",
           "number": 1,
-          "started_at": "2026-12-10T11:18:04Z",
-          "completed_at": "2026-12-10T11:18:05Z"
+          "started_at": "2026-12-10T11:29:45Z",
+          "completed_at": "2026-12-10T11:29:45Z"
         },
         {
           "name": "Checkout this repo (contains board assets)",
           "status": "completed",
           "conclusion": "success",
           "number": 2,
-          "started_at": "2026-12-10T11:18:05Z",
-          "completed_at": "2026-12-10T11:18:29Z"
+          "started_at": "2026-12-10T11:29:45Z",
+          "completed_at": "2026-12-10T11:30:06Z"
         },
         {
           "name": "Install host dependencies",
           "status": "completed",
-          "conclusion": "failure",
+          "conclusion": "success",
           "number": 3,
-          "started_at": "2026-12-10T11:18:29Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:30:06Z",
+          "completed_at": "2026-12-10T11:33:08Z"
         },
         {
           "name": "Ensure aarch64 binfmt handler",
           "status": "completed",
-          "conclusion": "skipped",
+          "conclusion": "success",
           "number": 4,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:33:08Z",
+          "completed_at": "2026-12-10T11:33:08Z"
         },
         {
           "name": "Build mkbootimg (osm0sis fork)",
           "status": "completed",
-          "conclusion": "skipped",
+          "conclusion": "success",
           "number": 5,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:33:08Z",
+          "completed_at": "2026-12-10T11:33:09Z"
         },
         {
           "name": "Resolve kernel ref",
           "status": "completed",
-          "conclusion": "skipped",
+          "conclusion": "success",
           "number": 6,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:33:09Z",
+          "completed_at": "2026-12-10T11:33:09Z"
         },
         {
           "name": "Clone mainline kernel source",
           "status": "completed",
-          "conclusion": "skipped",
+          "conclusion": "success",
           "number": 7,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:33:09Z",
+          "completed_at": "2026-12-10T11:33:31Z"
         },
         {
           "name": "Configure and build kernel (Image, EFI stub, dtbs, modules)",
           "status": "completed",
-          "conclusion": "skipped",
+          "conclusion": "failure",
           "number": 8,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:33:31Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Clone U-Boot source",
           "status": "completed",
           "conclusion": "skipped",
           "number": 9,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Build U-Boot for both panel variants",
           "status": "completed",
           "conclusion": "skipped",
           "number": 10,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Prepare firmware (from repo sm7150/firmware)",
           "status": "completed",
           "conclusion": "skipped",
           "number": 11,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Assemble boot staging dir (visionox + samsung)",
           "status": "completed",
           "conclusion": "skipped",
           "number": 12,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Build rootfs for both Ubuntu versions (24.04 + 26.04)",
           "status": "completed",
           "conclusion": "skipped",
           "number": 13,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Finalize boot.img (visionox + samsung)",
           "status": "completed",
           "conclusion": "skipped",
           "number": 14,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Verify and package images",
           "status": "completed",
           "conclusion": "skipped",
           "number": 15,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Upload release",
           "status": "completed",
           "conclusion": "skipped",
           "number": 16,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Post Checkout this repo (contains board assets)",
           "status": "completed",
           "conclusion": "success",
           "number": 32,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:51Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         },
         {
           "name": "Complete job",
           "status": "completed",
           "conclusion": "success",
           "number": 33,
-          "started_at": "2026-12-10T11:18:51Z",
-          "completed_at": "2026-12-10T11:18:52Z"
+          "started_at": "2026-12-10T11:56:41Z",
+          "completed_at": "2026-12-10T11:56:41Z"
         }
       ],
-      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149108348893",
+      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149115179164",
       "labels": [
         "ubuntu-22.04"
       ],
-      "runner_id": 1000000945,
-      "runner_name": "GitHub Actions 1000000945",
+      "runner_id": 1000000949,
+      "runner_name": "GitHub Actions 1000000949",
       "runner_group_id": 0,
       "runner_group_name": "GitHub Actions"
     }

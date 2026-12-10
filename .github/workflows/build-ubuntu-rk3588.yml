@@ -81,7 +81,7 @@ jobs:
           done
           # 必需包：缺任何一个都会让后续步骤失败
           sudo apt-get install -y --no-install-recommends \
-            build-essential bc bison flex libssl-dev libssl-dev:arm64 libgnutls28-dev \
+            build-essential bc bison flex libc6-dev libssl-dev libssl-dev:arm64 libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             liblz4-tool python3-pyelftools \
             debhelper libelf-dev libdw-dev \
