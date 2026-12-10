@@ -187,8 +187,16 @@ jobs:
           # armbian boot.scr 加载 /Image（不是 vmlinuz）
           cp "$KERNEL_SRC/arch/arm64/boot/Image" "$STAGE/Image"
           cp "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/"rk3588*.dtb "$STAGE/dtb/rockchip/"
+          # 参考 tspi 流程：编辑 dtb 删除厂商分区引用（mmcblk0p3 与 armbian 分区布局冲突）
+          DTB="$STAGE/dtb/rockchip/rk3588-evb4-lpddr4-v10.dtb"
+          dtc -I dtb -O dts "$DTB" -o "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+          sed -i '/mmcblk0p3/d' "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+          dtc -I dts -O dtb "$STAGE/rk3588-evb4-lpddr4-v10.dts" -o "$DTB"
+          rm -f "$STAGE/rk3588-evb4-lpddr4-v10.dts"
+          # .config 一并放进 boot 分区（armbian 更新惯例）
+          cp "$KERNEL_SRC/.config" "$STAGE/config"
           echo "BOOT_STAGE=$STAGE" >> "$GITHUB_ENV"
-          ls -lh "$STAGE/Image"; ls "$STAGE/dtb/rockchip/" | head
+          ls -lh "$STAGE/Image" "$STAGE/config"; ls "$STAGE/dtb/rockchip/" | head
 
       - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
         env:
