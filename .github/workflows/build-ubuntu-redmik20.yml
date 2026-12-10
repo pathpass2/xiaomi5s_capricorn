@@ -192,13 +192,11 @@ jobs:
           done
           ls -lh "$RUNNER_TEMP"/u-boot-sm7150-xiaomi-davinci-*.img
 
-      - name: Prepare firmware
+      - name: Prepare firmware (from repo sm7150/firmware)
         run: |
           set -euxo pipefail
-          cd "$RUNNER_TEMP"
-          git clone --depth 1 https://github.com/sm7150-mainline/firmware-xiaomi-davinci.git fw
           mkdir -p "$RUNNER_TEMP/firmware"
-          cp -a fw/usr/lib/firmware/. "$RUNNER_TEMP/firmware/"
+          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/." "$RUNNER_TEMP/firmware/"
           echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
