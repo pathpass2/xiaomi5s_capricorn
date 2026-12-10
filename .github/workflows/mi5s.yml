@@ -36,7 +36,7 @@ on:
       rootfs_url:
         description: "rootfs 镜像 URL（.zip 解压 / .img 直接用）"
         required: true
-        default: "https://github.com/pathpass2/xiaomi5s_capricorn/releases/download/ubuntu22.04_for_capricorn_20261106-120050/rootfs.img"
+        default: "https://github.com/pathpass2/xiaomi5s_capricorn/releases/download/ARM64_Ubuntu_RootFS/rootfs.zip"
 
 permissions:
   contents: write
