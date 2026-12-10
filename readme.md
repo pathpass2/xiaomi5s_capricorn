@@ -95,7 +95,9 @@ repo/
 │   ├── patch/                      # CJKTTY + capricorn 设备树/摄像头补丁
 │   ├── camera-config/              # imx378 / ov4689 摄像头 tuning
 │   ├── capricorn_defconfig
-│   └── apply.sh / mkboot.sh 等旧脚本
+│   ├── apply.sh / mkboot.sh 等旧脚本
+│   ├── img/                          # 摄像头演示图
+│   └── overlay/ + usr/ + scripts/ + eg/   # 设备端工具（hkdm / buffyboard / console-keys）
 ├── sm7150/                         # Redmi K20
 │   ├── bootaa64.efi                # systemd-boot EFI 加载器
 │   └── pmos.conf                   # boot 分区 loader 配置
