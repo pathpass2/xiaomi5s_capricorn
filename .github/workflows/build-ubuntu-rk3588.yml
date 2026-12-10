@@ -533,6 +533,7 @@ jobs:
             # extlinux.conf 兜底（distro boot）
             sudo mkdir -p /tmp/fullp1/extlinux
             sudo sed "s|root=UUID=[a-f0-9-]*|root=UUID=$ROOT_UUID|g; \
+                      s|FDT /dtb/rockchip/.*|FDT /dtb/rockchip/rk3588-evb4-lpddr4-v10.dtb|; \
                       s|LINUX /Image|LINUX /Image|" \
               "$ASSETS/extlinux.conf" > /tmp/extlinux.conf.new
             sudo cp /tmp/extlinux.conf.new /tmp/fullp1/extlinux/extlinux.conf
