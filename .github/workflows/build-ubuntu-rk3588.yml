@@ -64,6 +64,15 @@ jobs:
           set -euxo pipefail
           # bindeb-pkg 需要 arm64 的 libssl-dev，先开 multiarch 再 update
           sudo dpkg --add-architecture arm64
+          # 双架构源：amd64 走 ubuntu/，arm64 走 ubuntu-ports/（默认源 arm64 索引已 404）
+          sudo tee /etc/apt/sources.list > /dev/null <<EOF
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
           # apt-get update 偶发失败，加重试
           for i in 1 2 3; do
             sudo apt-get update -y && break

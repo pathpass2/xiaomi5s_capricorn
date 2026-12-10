@@ -1,0 +1,113 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 149109345931,
+      "run_id": 48534258978,
+      "workflow_name": "Build ARM64 Ubuntu 22.04 RootFS",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48534258978",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOVgygJc8AAAAit5wOiw",
+      "head_sha": "e7b62f031cd48a9ec2e44504f0f6f875b91bbf07",
+      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149109345931",
+      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48534258978/job/149109345931",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-10T11:19:46Z",
+      "started_at": "2026-12-10T11:19:48Z",
+      "completed_at": "2026-12-10T11:20:44Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-10T11:19:49Z",
+          "completed_at": "2026-12-10T11:19:50Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-10T11:19:50Z",
+          "completed_at": "2026-12-10T11:20:13Z"
+        },
+        {
+          "name": "安装依赖",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-10T11:20:13Z",
+          "completed_at": "2026-12-10T11:20:33Z"
+        },
+        {
+          "name": "确认 aarch64 binfmt 可用",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-10T11:20:33Z",
+          "completed_at": "2026-12-10T11:20:33Z"
+        },
+        {
+          "name": "构建并配置 rootfs",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 5,
+          "started_at": "2026-12-10T11:20:33Z",
+          "completed_at": "2026-12-10T11:20:41Z"
+        },
+        {
+          "name": "转 sparse 镜像",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-10T11:20:41Z",
+          "completed_at": "2026-12-10T11:20:41Z"
+        },
+        {
+          "name": "发布版本化 Release",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7,
+          "started_at": "2026-12-10T11:20:41Z",
+          "completed_at": "2026-12-10T11:20:41Z"
+        },
+        {
+          "name": "更新 latest 固定入口",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-10T11:20:41Z",
+          "completed_at": "2026-12-10T11:20:41Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-10T11:20:41Z",
+          "completed_at": "2026-12-10T11:20:42Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17,
+          "started_at": "2026-12-10T11:20:42Z",
+          "completed_at": "2026-12-10T11:20:42Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149109345931",
+      "labels": [
+        "ubuntu-22.04"
+      ],
+      "runner_id": 1000000947,
+      "runner_name": "GitHub Actions 1000000947",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

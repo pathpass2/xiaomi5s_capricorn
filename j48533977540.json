@@ -1,0 +1,177 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 149108348893,
+      "run_id": 48533977540,
+      "workflow_name": "Build Ubuntu Server — Redmi K20 (sm7150 / davinci) [full source build]",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48533977540",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOVgygJc8AAAAit4zX3Q",
+      "head_sha": "c87d1e41d0dbf3daf4da5239a80cdcebb959bed4",
+      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149108348893",
+      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48533977540/job/149108348893",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-10T11:18:01Z",
+      "started_at": "2026-12-10T11:18:04Z",
+      "completed_at": "2026-12-10T11:18:53Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-10T11:18:04Z",
+          "completed_at": "2026-12-10T11:18:05Z"
+        },
+        {
+          "name": "Checkout this repo (contains board assets)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-10T11:18:05Z",
+          "completed_at": "2026-12-10T11:18:29Z"
+        },
+        {
+          "name": "Install host dependencies",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 3,
+          "started_at": "2026-12-10T11:18:29Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Ensure aarch64 binfmt handler",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 4,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Build mkbootimg (osm0sis fork)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 5,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Resolve kernel ref",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Clone mainline kernel source",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Configure and build kernel (Image, EFI stub, dtbs, modules)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Clone U-Boot source",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Build U-Boot for both panel variants",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Prepare firmware (from repo sm7150/firmware)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Assemble boot staging dir (visionox + samsung)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Build rootfs for both Ubuntu versions (24.04 + 26.04)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Finalize boot.img (visionox + samsung)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 14,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Verify and package images",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 15,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Upload release",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 16,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Post Checkout this repo (contains board assets)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:51Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-10T11:18:51Z",
+          "completed_at": "2026-12-10T11:18:52Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149108348893",
+      "labels": [
+        "ubuntu-22.04"
+      ],
+      "runner_id": 1000000945,
+      "runner_name": "GitHub Actions 1000000945",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

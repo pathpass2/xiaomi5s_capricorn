@@ -1,0 +1,600 @@
+﻿2026-12-10T11:19:49.1929313Z Current runner version: '2.338.2'
+2026-12-10T11:19:49.1951656Z ##[group]Runner Image Provisioner
+2026-12-10T11:19:49.1952430Z Hosted Compute Agent
+2026-12-10T11:19:49.1953023Z Version: 20261207.648
+2026-12-10T11:19:49.1953587Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-10T11:19:49.1954222Z Build Date: 2026-12-07T12:11:09Z
+2026-12-10T11:19:49.1954886Z Worker ID: {0874f0f2-2279-4a9d-bfe4-c77ba5f982e9}
+2026-12-10T11:19:49.1955498Z Region: westus3
+2026-12-10T11:19:49.1955977Z Cloud: Azure
+2026-12-10T11:19:49.1956523Z ##[endgroup]
+2026-12-10T11:19:49.1957604Z ##[group]Operating System
+2026-12-10T11:19:49.1958638Z Ubuntu
+2026-12-10T11:19:49.1959181Z 22.04.5
+2026-12-10T11:19:49.1959639Z LTS
+2026-12-10T11:19:49.1960166Z ##[endgroup]
+2026-12-10T11:19:49.1960668Z ##[group]Runner Image
+2026-12-10T11:19:49.1961501Z Image: ubuntu-22.04
+2026-12-10T11:19:49.1962016Z Version: 20261207.385.1
+2026-12-10T11:19:49.1963152Z Included Software: https://github.com/actions/runner-images/blob/ubuntu22/20261207.385/images/ubuntu/Ubuntu2204-Readme.md
+2026-12-10T11:19:49.1964450Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu22%2F20261207.385
+2026-12-10T11:19:49.1965272Z ##[endgroup]
+2026-12-10T11:19:49.1966262Z ##[group]GITHUB_TOKEN Permissions
+2026-12-10T11:19:49.1968276Z Contents: write
+2026-12-10T11:19:49.1968825Z Metadata: read
+2026-12-10T11:19:49.1969343Z ##[endgroup]
+2026-12-10T11:19:49.1971092Z Secret source: Actions
+2026-12-10T11:19:49.1971931Z Cache mode: write
+2026-12-10T11:19:49.1972600Z Prepare workflow directory
+2026-12-10T11:19:49.2296167Z Prepare all required actions
+2026-12-10T11:19:49.2350600Z Getting action download info
+2026-12-10T11:19:49.6176242Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-10T11:19:49.6964987Z Download action repository 'ncipollo/release-action@v1' (SHA:339a81892b84b4eeb0f6e744e4574d79d0d9b8dd)
+2026-12-10T11:19:50.3552716Z Complete job name: build
+2026-12-10T11:19:50.4241203Z ##[group]Run actions/checkout@v4
+2026-12-10T11:19:50.4241937Z with:
+2026-12-10T11:19:50.4242350Z   repository: pathpass2/xiaomi5s_capricorn
+2026-12-10T11:19:50.4245801Z   token: ***
+2026-12-10T11:19:50.4246183Z   ssh-strict: true
+2026-12-10T11:19:50.4246574Z   ssh-user: git
+2026-12-10T11:19:50.4246963Z   persist-credentials: true
+2026-12-10T11:19:50.4247396Z   clean: true
+2026-12-10T11:19:50.4247784Z   sparse-checkout-cone-mode: true
+2026-12-10T11:19:50.4248457Z   fetch-depth: 1
+2026-12-10T11:19:50.4248839Z   fetch-tags: false
+2026-12-10T11:19:50.4249224Z   show-progress: true
+2026-12-10T11:19:50.4249617Z   lfs: false
+2026-12-10T11:19:50.4250004Z   submodules: false
+2026-12-10T11:19:50.4250403Z   set-safe-directory: true
+2026-12-10T11:19:50.4250838Z   allow-unsafe-pr-checkout: false
+2026-12-10T11:19:50.4251469Z env:
+2026-12-10T11:19:50.4251826Z   MNT: /mnt/rootfs
+2026-12-10T11:19:50.4252213Z   USERNAME: pathpass2
+2026-12-10T11:19:50.4252633Z   APT_MIRROR: mirrors.ustc.edu.cn
+2026-12-10T11:19:50.4253106Z   IMG_SIZE: 2G
+2026-12-10T11:19:50.4253485Z   LOCALE: zh_CN.UTF-8
+2026-12-10T11:19:50.4253876Z   EXTRA_LOCALE: en_US.UTF-8
+2026-12-10T11:19:50.4254300Z   TIMEZONE: Asia/Shanghai
+2026-12-10T11:19:50.4254699Z   SUITE: jammy
+2026-12-10T11:19:50.4255055Z   DEBVER: 22.04
+2026-12-10T11:19:50.4255423Z ##[endgroup]
+2026-12-10T11:19:50.5869421Z Syncing repository: pathpass2/xiaomi5s_capricorn
+2026-12-10T11:19:50.5872017Z ##[group]Getting Git version info
+2026-12-10T11:19:50.5873240Z Working directory is '/home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn'
+2026-12-10T11:19:50.5874859Z [command]/usr/bin/git version
+2026-12-10T11:19:50.5959931Z git version 2.56.1
+2026-12-10T11:19:50.5976785Z ##[endgroup]
+2026-12-10T11:19:50.5991100Z Temporarily overriding HOME='/home/runner/work/_temp/408daab7-46ad-4c83-8a49-26d31bfee140' before making global git config changes
+2026-12-10T11:19:50.5993226Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-10T11:19:50.5996683Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:19:50.6032620Z Deleting the contents of '/home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn'
+2026-12-10T11:19:50.6035845Z ##[group]Initializing the repository
+2026-12-10T11:19:50.6039939Z [command]/usr/bin/git init /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:19:50.6122304Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-10T11:19:50.6124192Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-10T11:19:50.6125938Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-10T11:19:50.6127235Z hint: call:
+2026-12-10T11:19:50.6128100Z hint:
+2026-12-10T11:19:50.6129386Z hint: 	git config --global init.defaultBranch <name>
+2026-12-10T11:19:50.6130574Z hint:
+2026-12-10T11:19:50.6131706Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-10T11:19:50.6133557Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-10T11:19:50.6135161Z hint:
+2026-12-10T11:19:50.6136059Z hint: 	git branch -m <name>
+2026-12-10T11:19:50.6136966Z hint:
+2026-12-10T11:19:50.6138040Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-10T11:19:50.6140018Z Initialized empty Git repository in /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn/.git/
+2026-12-10T11:19:50.6143353Z [command]/usr/bin/git remote add origin https://github.com/pathpass2/xiaomi5s_capricorn
+2026-12-10T11:19:50.6174209Z ##[endgroup]
+2026-12-10T11:19:50.6175410Z ##[group]Disabling automatic garbage collection
+2026-12-10T11:19:50.6177587Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-10T11:19:50.6225841Z ##[endgroup]
+2026-12-10T11:19:50.6226907Z ##[group]Setting up auth
+2026-12-10T11:19:50.6227921Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-10T11:19:50.6257044Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-10T11:19:50.6568335Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-10T11:19:50.6606535Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-10T11:19:50.6838567Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-10T11:19:50.6872922Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-10T11:19:50.7090688Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-10T11:19:50.7130255Z ##[endgroup]
+2026-12-10T11:19:50.7136836Z ##[group]Fetching the repository
+2026-12-10T11:19:50.7138315Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e7b62f031cd48a9ec2e44504f0f6f875b91bbf07:refs/remotes/origin/main
+2026-12-10T11:20:10.6130421Z From https://github.com/pathpass2/xiaomi5s_capricorn
+2026-12-10T11:20:10.6130979Z  * [new ref]         e7b62f031cd48a9ec2e44504f0f6f875b91bbf07 -> origin/main
+2026-12-10T11:20:10.6133975Z ##[endgroup]
+2026-12-10T11:20:10.6134609Z ##[group]Determining the checkout info
+2026-12-10T11:20:10.6136388Z ##[endgroup]
+2026-12-10T11:20:10.6141424Z [command]/usr/bin/git sparse-checkout disable
+2026-12-10T11:20:10.6183081Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-10T11:20:10.6317633Z ##[group]Checking out the ref
+2026-12-10T11:20:10.6321345Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-10T11:20:11.6995238Z Updating files:  31% (329/1030)
+2026-12-10T11:20:11.8641210Z Updating files:  32% (330/1030)
+2026-12-10T11:20:12.0021411Z Updating files:  33% (340/1030)
+2026-12-10T11:20:12.1051910Z Updating files:  34% (351/1030)
+2026-12-10T11:20:12.4262048Z Updating files:  35% (361/1030)
+2026-12-10T11:20:12.6069837Z Updating files:  36% (371/1030)
+2026-12-10T11:20:12.6410564Z Updating files:  37% (382/1030)
+2026-12-10T11:20:12.6600810Z Updating files:  37% (387/1030)
+2026-12-10T11:20:12.6927701Z Updating files:  38% (392/1030)
+2026-12-10T11:20:12.6952014Z Updating files:  39% (402/1030)
+2026-12-10T11:20:12.6976540Z Updating files:  40% (412/1030)
+2026-12-10T11:20:12.6999111Z Updating files:  41% (423/1030)
+2026-12-10T11:20:12.7293106Z Updating files:  42% (433/1030)
+2026-12-10T11:20:12.7341777Z Updating files:  43% (443/1030)
+2026-12-10T11:20:12.7365939Z Updating files:  44% (454/1030)
+2026-12-10T11:20:12.7545517Z Updating files:  45% (464/1030)
+2026-12-10T11:20:12.7581465Z Updating files:  46% (474/1030)
+2026-12-10T11:20:12.7587035Z Updating files:  47% (485/1030)
+2026-12-10T11:20:12.8405552Z Updating files:  48% (495/1030)
+2026-12-10T11:20:12.8684125Z Updating files:  49% (505/1030)
+2026-12-10T11:20:12.9832758Z Updating files:  50% (515/1030)
+2026-12-10T11:20:13.0549863Z Updating files:  51% (526/1030)
+2026-12-10T11:20:13.0779129Z Updating files:  52% (536/1030)
+2026-12-10T11:20:13.3616106Z Updating files:  53% (546/1030)
+2026-12-10T11:20:13.3630883Z Updating files:  54% (557/1030)
+2026-12-10T11:20:13.3649289Z Updating files:  55% (567/1030)
+2026-12-10T11:20:13.3666744Z Updating files:  56% (577/1030)
+2026-12-10T11:20:13.3684213Z Updating files:  57% (588/1030)
+2026-12-10T11:20:13.3702038Z Updating files:  58% (598/1030)
+2026-12-10T11:20:13.3716041Z Updating files:  59% (608/1030)
+2026-12-10T11:20:13.3729522Z Updating files:  60% (618/1030)
+2026-12-10T11:20:13.3743450Z Updating files:  61% (629/1030)
+2026-12-10T11:20:13.3756623Z Updating files:  62% (639/1030)
+2026-12-10T11:20:13.3774331Z Updating files:  63% (649/1030)
+2026-12-10T11:20:13.3786913Z Updating files:  64% (660/1030)
+2026-12-10T11:20:13.3800592Z Updating files:  65% (670/1030)
+2026-12-10T11:20:13.3816012Z Updating files:  66% (680/1030)
+2026-12-10T11:20:13.3830955Z Updating files:  67% (691/1030)
+2026-12-10T11:20:13.3845843Z Updating files:  68% (701/1030)
+2026-12-10T11:20:13.3862055Z Updating files:  69% (711/1030)
+2026-12-10T11:20:13.3879575Z Updating files:  70% (721/1030)
+2026-12-10T11:20:13.3896326Z Updating files:  71% (732/1030)
+2026-12-10T11:20:13.3911592Z Updating files:  72% (742/1030)
+2026-12-10T11:20:13.4101202Z Updating files:  73% (752/1030)
+2026-12-10T11:20:13.4156683Z Updating files:  74% (763/1030)
+2026-12-10T11:20:13.4209196Z Updating files:  75% (773/1030)
+2026-12-10T11:20:13.4284148Z Updating files:  76% (783/1030)
+2026-12-10T11:20:13.4533567Z Updating files:  77% (794/1030)
+2026-12-10T11:20:13.4595990Z Updating files:  78% (804/1030)
+2026-12-10T11:20:13.4827832Z Updating files:  79% (814/1030)
+2026-12-10T11:20:13.5033278Z Updating files:  80% (824/1030)
+2026-12-10T11:20:13.5128697Z Updating files:  81% (835/1030)
+2026-12-10T11:20:13.5131994Z Updating files:  82% (845/1030)
+2026-12-10T11:20:13.5136229Z Updating files:  83% (855/1030)
+2026-12-10T11:20:13.5140033Z Updating files:  84% (866/1030)
+2026-12-10T11:20:13.5143608Z Updating files:  85% (876/1030)
+2026-12-10T11:20:13.5147142Z Updating files:  86% (886/1030)
+2026-12-10T11:20:13.5150690Z Updating files:  87% (897/1030)
+2026-12-10T11:20:13.5153883Z Updating files:  88% (907/1030)
+2026-12-10T11:20:13.5224476Z Updating files:  89% (917/1030)
+2026-12-10T11:20:13.5224720Z Updating files:  90% (927/1030)
+2026-12-10T11:20:13.5224946Z Updating files:  91% (938/1030)
+2026-12-10T11:20:13.5225148Z Updating files:  92% (948/1030)
+2026-12-10T11:20:13.5225376Z Updating files:  93% (958/1030)
+2026-12-10T11:20:13.5225585Z Updating files:  94% (969/1030)
+2026-12-10T11:20:13.5225786Z Updating files:  95% (979/1030)
+2026-12-10T11:20:13.5225997Z Updating files:  96% (989/1030)
+2026-12-10T11:20:13.5226197Z Updating files:  97% (1000/1030)
+2026-12-10T11:20:13.5226423Z Updating files:  98% (1010/1030)
+2026-12-10T11:20:13.5226839Z Updating files:  99% (1020/1030)
+2026-12-10T11:20:13.5227022Z Updating files: 100% (1030/1030)
+2026-12-10T11:20:13.5227221Z Updating files: 100% (1030/1030), done.
+2026-12-10T11:20:13.5227442Z Switched to a new branch 'main'
+2026-12-10T11:20:13.5227658Z branch 'main' set up to track 'origin/main'.
+2026-12-10T11:20:13.5334037Z ##[endgroup]
+2026-12-10T11:20:13.5379141Z [command]/usr/bin/git log -1 --format=%H
+2026-12-10T11:20:13.5406806Z e7b62f031cd48a9ec2e44504f0f6f875b91bbf07
+2026-12-10T11:20:13.5599732Z ##[group]Run set -euxo pipefail
+2026-12-10T11:20:13.5600059Z [36;1mset -euxo pipefail[0m
+2026-12-10T11:20:13.5600285Z [36;1msudo apt-get update -y[0m
+2026-12-10T11:20:13.5600580Z [36;1msudo apt-get install -y --no-install-recommends \[0m
+2026-12-10T11:20:13.5600888Z [36;1m  qemu-user-static binfmt-support \[0m
+2026-12-10T11:20:13.5601185Z [36;1m  qemu-utils android-sdk-libsparse-utils e2fsprogs zip \[0m
+2026-12-10T11:20:13.5601471Z [36;1m  wget xz-utils[0m
+2026-12-10T11:20:13.8742349Z shell: /usr/bin/bash -e {0}
+2026-12-10T11:20:13.8742601Z env:
+2026-12-10T11:20:13.8742778Z   MNT: /mnt/rootfs
+2026-12-10T11:20:13.8742963Z   USERNAME: pathpass2
+2026-12-10T11:20:13.8743167Z   APT_MIRROR: mirrors.ustc.edu.cn
+2026-12-10T11:20:13.8743372Z   IMG_SIZE: 2G
+2026-12-10T11:20:13.8743535Z   LOCALE: zh_CN.UTF-8
+2026-12-10T11:20:13.8743712Z   EXTRA_LOCALE: en_US.UTF-8
+2026-12-10T11:20:13.8743902Z   TIMEZONE: Asia/Shanghai
+2026-12-10T11:20:13.8744084Z   SUITE: jammy
+2026-12-10T11:20:13.8744305Z   DEBVER: 22.04
+2026-12-10T11:20:13.8744468Z ##[endgroup]
+2026-12-10T11:20:13.8838495Z + sudo apt-get update -y
+2026-12-10T11:20:13.9618673Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-10T11:20:14.0151998Z Get:6 https://packages.microsoft.com/ubuntu/22.04/prod jammy InRelease [3632 B]
+2026-12-10T11:20:14.0345292Z Hit:2 http://azure.archive.ubuntu.com/ubuntu jammy InRelease
+2026-12-10T11:20:14.0360987Z Get:3 http://azure.archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+2026-12-10T11:20:14.0389682Z Get:4 http://azure.archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+2026-12-10T11:20:14.0406007Z Get:5 http://azure.archive.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+2026-12-10T11:20:14.1121527Z Get:7 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main amd64 Packages [1217 kB]
+2026-12-10T11:20:14.1341550Z Get:8 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main armhf Packages [23.8 kB]
+2026-12-10T11:20:14.1406698Z Get:9 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main arm64 Packages [925 kB]
+2026-12-10T11:20:14.2931814Z Get:10 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4087 kB]
+2026-12-10T11:20:14.3092132Z Get:11 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main Translation-en [597 kB]
+2026-12-10T11:20:14.3131323Z Get:12 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7045 kB]
+2026-12-10T11:20:14.3399385Z Get:13 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted Translation-en [1349 kB]
+2026-12-10T11:20:14.3481892Z Get:14 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1328 kB]
+2026-12-10T11:20:14.3548286Z Get:15 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe Translation-en [341 kB]
+2026-12-10T11:20:14.4497705Z Get:16 http://azure.archive.ubuntu.com/ubuntu jammy-security/main amd64 Packages [3829 kB]
+2026-12-10T11:20:14.4641782Z Get:17 http://azure.archive.ubuntu.com/ubuntu jammy-security/main Translation-en [532 kB]
+2026-12-10T11:20:14.4665215Z Get:18 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [6800 kB]
+2026-12-10T11:20:14.4916966Z Get:19 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted Translation-en [1303 kB]
+2026-12-10T11:20:14.5427343Z Get:20 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1097 kB]
+2026-12-10T11:20:22.2075028Z Fetched 30.9 MB in 3s (10.3 MB/s)
+2026-12-10T11:20:23.7856714Z Reading package lists...
+2026-12-10T11:20:23.8027053Z + sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support qemu-utils android-sdk-libsparse-utils e2fsprogs zip wget xz-utils
+2026-12-10T11:20:23.8480562Z Reading package lists...
+2026-12-10T11:20:24.2322210Z Building dependency tree...
+2026-12-10T11:20:24.2332493Z Reading state information...
+2026-12-10T11:20:24.3924755Z binfmt-support is already the newest version (2.2.1-2).
+2026-12-10T11:20:24.3925292Z binfmt-support set to manually installed.
+2026-12-10T11:20:24.3926386Z e2fsprogs is already the newest version (1.46.5-2ubuntu1.2).
+2026-12-10T11:20:24.3926861Z e2fsprogs set to manually installed.
+2026-12-10T11:20:24.3927242Z wget is already the newest version (1.21.2-2ubuntu1.5).
+2026-12-10T11:20:24.3927704Z xz-utils is already the newest version (5.2.5-2ubuntu1.2).
+2026-12-10T11:20:24.3928343Z zip is already the newest version (3.0-12ubuntu0.1).
+2026-12-10T11:20:24.3928802Z The following additional packages will be installed:
+2026-12-10T11:20:24.3938507Z   android-libbase android-liblog android-libsparse liburing2
+2026-12-10T11:20:24.3938897Z Suggested packages:
+2026-12-10T11:20:24.3939083Z   debootstrap
+2026-12-10T11:20:24.3939248Z Recommended packages:
+2026-12-10T11:20:24.3939421Z   qemu-block-extra
+2026-12-10T11:20:24.4628693Z The following NEW packages will be installed:
+2026-12-10T11:20:24.4630142Z   android-libbase android-liblog android-libsparse android-sdk-libsparse-utils
+2026-12-10T11:20:24.4633295Z   liburing2 qemu-user-static qemu-utils
+2026-12-10T11:20:24.4789658Z 0 upgraded, 7 newly installed, 0 to remove and 29 not upgraded.
+2026-12-10T11:20:24.4790149Z Need to get 14.7 MB of archives.
+2026-12-10T11:20:24.4790551Z After this operation, 138 MB of additional disk space will be used.
+2026-12-10T11:20:24.4790874Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-10T11:20:24.4979127Z Get:2 http://azure.archive.ubuntu.com/ubuntu jammy/universe amd64 android-liblog amd64 1:10.0.0+r36-9 [42.7 kB]
+2026-12-10T11:20:24.5003866Z Get:3 http://azure.archive.ubuntu.com/ubuntu jammy/universe amd64 android-libbase amd64 1:10.0.0+r36-9 [33.3 kB]
+2026-12-10T11:20:24.5481692Z Get:4 http://azure.archive.ubuntu.com/ubuntu jammy/universe amd64 android-libsparse amd64 1:10.0.0+r36-9 [18.4 kB]
+2026-12-10T11:20:24.6405871Z Get:5 http://azure.archive.ubuntu.com/ubuntu jammy/universe amd64 android-sdk-libsparse-utils amd64 1:10.0.0+r36-9 [13.9 kB]
+2026-12-10T11:20:24.6413736Z Get:6 http://azure.archive.ubuntu.com/ubuntu jammy/main amd64 liburing2 amd64 2.1-2build1 [10.3 kB]
+2026-12-10T11:20:24.6427971Z Get:7 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe amd64 qemu-user-static amd64 1:6.2+dfsg-2ubuntu6.32 [13.1 MB]
+2026-12-10T11:20:25.1700748Z Get:8 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main amd64 qemu-utils amd64 1:6.2+dfsg-2ubuntu6.32 [1503 kB]
+2026-12-10T11:20:25.4590837Z Fetched 14.7 MB in 1s (20.7 MB/s)
+2026-12-10T11:20:25.4925950Z Selecting previously unselected package android-liblog.
+2026-12-10T11:20:25.5393155Z (Reading database ... 
+2026-12-10T11:20:25.5393410Z (Reading database ... 5%
+2026-12-10T11:20:25.5393613Z (Reading database ... 10%
+2026-12-10T11:20:25.5393798Z (Reading database ... 15%
+2026-12-10T11:20:25.5393979Z (Reading database ... 20%
+2026-12-10T11:20:25.5394155Z (Reading database ... 25%
+2026-12-10T11:20:25.5394331Z (Reading database ... 30%
+2026-12-10T11:20:25.5394505Z (Reading database ... 35%
+2026-12-10T11:20:25.5394685Z (Reading database ... 40%
+2026-12-10T11:20:25.5394860Z (Reading database ... 45%
+2026-12-10T11:20:25.5395048Z (Reading database ... 50%
+2026-12-10T11:20:25.7003267Z (Reading database ... 55%
+2026-12-10T11:20:26.0139102Z (Reading database ... 60%
+2026-12-10T11:20:26.2119709Z (Reading database ... 65%
+2026-12-10T11:20:26.3494240Z (Reading database ... 70%
+2026-12-10T11:20:26.4738817Z (Reading database ... 75%
+2026-12-10T11:20:26.6671006Z (Reading database ... 80%
+2026-12-10T11:20:26.8459238Z (Reading database ... 85%
+2026-12-10T11:20:27.0814463Z (Reading database ... 90%
+2026-12-10T11:20:27.6066229Z (Reading database ... 95%
+2026-12-10T11:20:27.6066904Z (Reading database ... 100%
+2026-12-10T11:20:27.6077163Z (Reading database ... 263483 files and directories currently installed.)
+2026-12-10T11:20:27.6130840Z Preparing to unpack .../0-android-liblog_1%3a10.0.0+r36-9_amd64.deb ...
+2026-12-10T11:20:27.6274177Z Unpacking android-liblog (1:10.0.0+r36-9) ...
+2026-12-10T11:20:27.7279194Z Selecting previously unselected package android-libbase.
+2026-12-10T11:20:27.7469562Z Preparing to unpack .../1-android-libbase_1%3a10.0.0+r36-9_amd64.deb ...
+2026-12-10T11:20:27.7477077Z Unpacking android-libbase (1:10.0.0+r36-9) ...
+2026-12-10T11:20:27.7712134Z Selecting previously unselected package android-libsparse.
+2026-12-10T11:20:27.7896297Z Preparing to unpack .../2-android-libsparse_1%3a10.0.0+r36-9_amd64.deb ...
+2026-12-10T11:20:27.7904765Z Unpacking android-libsparse (1:10.0.0+r36-9) ...
+2026-12-10T11:20:27.8210434Z Selecting previously unselected package android-sdk-libsparse-utils.
+2026-12-10T11:20:27.8394446Z Preparing to unpack .../3-android-sdk-libsparse-utils_1%3a10.0.0+r36-9_amd64.deb ...
+2026-12-10T11:20:27.8402062Z Unpacking android-sdk-libsparse-utils (1:10.0.0+r36-9) ...
+2026-12-10T11:20:27.8804080Z Selecting previously unselected package liburing2:amd64.
+2026-12-10T11:20:27.8991024Z Preparing to unpack .../4-liburing2_2.1-2build1_amd64.deb ...
+2026-12-10T11:20:27.9000764Z Unpacking liburing2:amd64 (2.1-2build1) ...
+2026-12-10T11:20:28.0572300Z Selecting previously unselected package qemu-user-static.
+2026-12-10T11:20:28.0762857Z Preparing to unpack .../5-qemu-user-static_1%3a6.2+dfsg-2ubuntu6.32_amd64.deb ...
+2026-12-10T11:20:28.0996285Z Unpacking qemu-user-static (1:6.2+dfsg-2ubuntu6.32) ...
+2026-12-10T11:20:28.8003870Z Selecting previously unselected package qemu-utils.
+2026-12-10T11:20:28.8191842Z Preparing to unpack .../6-qemu-utils_1%3a6.2+dfsg-2ubuntu6.32_amd64.deb ...
+2026-12-10T11:20:28.8200048Z Unpacking qemu-utils (1:6.2+dfsg-2ubuntu6.32) ...
+2026-12-10T11:20:28.9130324Z Setting up android-liblog (1:10.0.0+r36-9) ...
+2026-12-10T11:20:28.9724849Z Setting up qemu-user-static (1:6.2+dfsg-2ubuntu6.32) ...
+2026-12-10T11:20:29.0047691Z Setting up liburing2:amd64 (2.1-2build1) ...
+2026-12-10T11:20:29.0960862Z Setting up android-libbase (1:10.0.0+r36-9) ...
+2026-12-10T11:20:29.1043094Z Setting up android-libsparse (1:10.0.0+r36-9) ...
+2026-12-10T11:20:29.1306669Z Setting up qemu-utils (1:6.2+dfsg-2ubuntu6.32) ...
+2026-12-10T11:20:29.1326840Z Setting up android-sdk-libsparse-utils (1:10.0.0+r36-9) ...
+2026-12-10T11:20:29.1352184Z Processing triggers for man-db (2.10.2-1) ...
+2026-12-10T11:20:29.1374003Z Not building database; man-db/auto-update is not 'true'.
+2026-12-10T11:20:29.1384618Z Processing triggers for libc-bin (2.35-0ubuntu3.18) ...
+2026-12-10T11:20:32.3161236Z 
+2026-12-10T11:20:32.3161853Z Running kernel seems to be up-to-date.
+2026-12-10T11:20:32.3162175Z 
+2026-12-10T11:20:32.3162263Z No services need to be restarted.
+2026-12-10T11:20:32.3162412Z 
+2026-12-10T11:20:32.3162500Z No containers need to be restarted.
+2026-12-10T11:20:32.3162672Z 
+2026-12-10T11:20:32.3162787Z No user sessions are running outdated binaries.
+2026-12-10T11:20:32.3162956Z 
+2026-12-10T11:20:32.3163119Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-10T11:20:33.7624093Z ##[group]Run set -euxo pipefail
+2026-12-10T11:20:33.7624397Z [36;1mset -euxo pipefail[0m
+2026-12-10T11:20:33.7624627Z [36;1mls -l /proc/sys/fs/binfmt_misc/ || true[0m
+2026-12-10T11:20:33.7624875Z [36;1mshopt -s nullglob[0m
+2026-12-10T11:20:33.7625119Z [36;1mhandlers=(/proc/sys/fs/binfmt_misc/*aarch64*)[0m
+2026-12-10T11:20:33.7625395Z [36;1mif [ ${#handlers[@]} -eq 0 ]; then[0m
+2026-12-10T11:20:33.7625662Z [36;1m  echo "内核中没有 aarch64 handler，注册一次"[0m
+2026-12-10T11:20:33.7626001Z [36;1m  docker run --rm --privileged tonistiigi/binfmt --install arm64[0m
+2026-12-10T11:20:33.7626331Z [36;1m  handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)[0m
+2026-12-10T11:20:33.7626569Z [36;1mfi[0m
+2026-12-10T11:20:33.7626737Z [36;1mif [ ${#handlers[@]} -eq 0 ]; then[0m
+2026-12-10T11:20:33.7627163Z [36;1m  echo "::error::注册后仍然没有 aarch64 binfmt handler"[0m
+2026-12-10T11:20:33.7627403Z [36;1m  exit 1[0m
+2026-12-10T11:20:33.7627562Z [36;1mfi[0m
+2026-12-10T11:20:33.7627793Z [36;1mprintf '找到 handler: %s\n' "${handlers[@]}"[0m
+2026-12-10T11:20:33.7628055Z [36;1mtest -x /usr/bin/qemu-aarch64-static[0m
+2026-12-10T11:20:33.7679208Z shell: /usr/bin/bash -e {0}
+2026-12-10T11:20:33.7679418Z env:
+2026-12-10T11:20:33.7679579Z   MNT: /mnt/rootfs
+2026-12-10T11:20:33.7679763Z   USERNAME: pathpass2
+2026-12-10T11:20:33.7679957Z   APT_MIRROR: mirrors.ustc.edu.cn
+2026-12-10T11:20:33.7680170Z   IMG_SIZE: 2G
+2026-12-10T11:20:33.7680333Z   LOCALE: zh_CN.UTF-8
+2026-12-10T11:20:33.7680513Z   EXTRA_LOCALE: en_US.UTF-8
+2026-12-10T11:20:33.7680706Z   TIMEZONE: Asia/Shanghai
+2026-12-10T11:20:33.7680905Z   SUITE: jammy
+2026-12-10T11:20:33.7681074Z   DEBVER: 22.04
+2026-12-10T11:20:33.7681236Z ##[endgroup]
+2026-12-10T11:20:33.7744873Z + ls -l /proc/sys/fs/binfmt_misc/
+2026-12-10T11:20:33.7759347Z total 0
+2026-12-10T11:20:33.7759598Z -rw-r--r-- 1 root root 0 Dec 10 11:06 cli
+2026-12-10T11:20:33.7759919Z -rw-r--r-- 1 root root 0 Dec 10 11:06 llvm-13-runtime.binfmt
+2026-12-10T11:20:33.7760237Z -rw-r--r-- 1 root root 0 Dec 10 11:06 llvm-14-runtime.binfmt
+2026-12-10T11:20:33.7760572Z -rw-r--r-- 1 root root 0 Dec 10 11:06 llvm-15-runtime.binfmt
+2026-12-10T11:20:33.7760992Z -rw-r--r-- 1 root root 0 Dec 10 11:06 python3.10
+2026-12-10T11:20:33.7761380Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-aarch64
+2026-12-10T11:20:33.7761767Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-alpha
+2026-12-10T11:20:33.7762129Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-arm
+2026-12-10T11:20:33.7762500Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-armeb
+2026-12-10T11:20:33.7762880Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-cris
+2026-12-10T11:20:33.7763263Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-hexagon
+2026-12-10T11:20:33.7763661Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-hppa
+2026-12-10T11:20:33.7764036Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-m68k
+2026-12-10T11:20:33.7764417Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-microblaze
+2026-12-10T11:20:33.7764809Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mips
+2026-12-10T11:20:33.7765355Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mips64
+2026-12-10T11:20:33.7765760Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mips64el
+2026-12-10T11:20:33.7766162Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mipsel
+2026-12-10T11:20:33.7766553Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mipsn32
+2026-12-10T11:20:33.7766887Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-mipsn32el
+2026-12-10T11:20:33.7767137Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-ppc
+2026-12-10T11:20:33.7767372Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-ppc64
+2026-12-10T11:20:33.7767623Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-ppc64le
+2026-12-10T11:20:33.7767876Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-riscv32
+2026-12-10T11:20:33.7768111Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-riscv64
+2026-12-10T11:20:33.7768540Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-s390x
+2026-12-10T11:20:33.7768782Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-sh4
+2026-12-10T11:20:33.7769019Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-sh4eb
+2026-12-10T11:20:33.7769442Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-sparc
+2026-12-10T11:20:33.7769740Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-sparc32plus
+2026-12-10T11:20:33.7770010Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-sparc64
+2026-12-10T11:20:33.7770257Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-xtensa
+2026-12-10T11:20:33.7770500Z -rw-r--r-- 1 root root 0 Dec 10 11:20 qemu-xtensaeb
+2026-12-10T11:20:33.7770744Z --w------- 1 root root 0 Dec 10 11:20 register
+2026-12-10T11:20:33.7770970Z -rw-r--r-- 1 root root 0 Dec 10 11:20 status
+2026-12-10T11:20:33.7771209Z + shopt -s nullglob
+2026-12-10T11:20:33.7771456Z + handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
+2026-12-10T11:20:33.7771683Z + '[' 1 -eq 0 ']'
+2026-12-10T11:20:33.7771841Z + '[' 1 -eq 0 ']'
+2026-12-10T11:20:33.7772330Z + printf '找到 handler: %s\n' /proc/sys/fs/binfmt_misc/qemu-aarch64
+2026-12-10T11:20:33.7772769Z + test -x /usr/bin/qemu-aarch64-static
+2026-12-10T11:20:33.7773066Z 找到 handler: /proc/sys/fs/binfmt_misc/qemu-aarch64
+2026-12-10T11:20:33.7822322Z ##[group]Run set -euxo pipefail
+2026-12-10T11:20:33.7822637Z [36;1mset -euxo pipefail[0m
+2026-12-10T11:20:33.7822829Z [36;1m[0m
+2026-12-10T11:20:33.7823026Z [36;1mSTAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)[0m
+2026-12-10T11:20:33.7823343Z [36;1mecho "::notice::Ubuntu ${DEBVER} (${SUITE})，构建于 ${STAMP} CST"[0m
+2026-12-10T11:20:33.7823615Z [36;1m[0m
+2026-12-10T11:20:33.7823764Z [36;1m{[0m
+2026-12-10T11:20:33.7823930Z [36;1m  echo "BUILD_STAMP=${STAMP}"[0m
+2026-12-10T11:20:33.7824215Z [36;1m  echo "RELEASE_TAG=rootfs-ubuntu-${SUITE}-${STAMP}"[0m
+2026-12-10T11:20:33.7824531Z [36;1m  echo "ARTIFACT=rootfs-ubuntu-${SUITE}-${STAMP}.zip"[0m
+2026-12-10T11:20:33.7824786Z [36;1m} >> "$GITHUB_ENV"[0m
+2026-12-10T11:20:33.7824967Z [36;1m[0m
+2026-12-10T11:20:33.7825137Z [36;1m# 下载 Ubuntu Base arm64 tarball[0m
+2026-12-10T11:20:33.7825591Z [36;1mBASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04-base-arm64.tar.gz"[0m
+2026-12-10T11:20:33.7826098Z [36;1mwget -q "$BASE_URL" -O /tmp/ubuntu-base.tar.gz[0m
+2026-12-10T11:20:33.7826338Z [36;1m[0m
+2026-12-10T11:20:33.7826527Z [36;1mqemu-img create -f raw root.img "$IMG_SIZE"[0m
+2026-12-10T11:20:33.7826787Z [36;1mmkfs.ext4 -F -L ubuntu-rootfs root.img[0m
+2026-12-10T11:20:33.7827022Z [36;1msudo mkdir -p "$MNT"[0m
+2026-12-10T11:20:33.7827237Z [36;1msudo mount -o loop root.img "$MNT"[0m
+2026-12-10T11:20:33.7827451Z [36;1m[0m
+2026-12-10T11:20:33.7827602Z [36;1mcleanup() {[0m
+2026-12-10T11:20:33.7827779Z [36;1m  local rc=$?[0m
+2026-12-10T11:20:33.7827955Z [36;1m  set +e[0m
+2026-12-10T11:20:33.7828329Z [36;1m  echo "=== 清理：卸载 $MNT ==="[0m
+2026-12-10T11:20:33.7828618Z [36;1m  sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"[0m
+2026-12-10T11:20:33.7828880Z [36;1m  sudo umount -R "$MNT" 2>/dev/null[0m
+2026-12-10T11:20:33.7829118Z [36;1m  if mountpoint -q "$MNT"; then[0m
+2026-12-10T11:20:33.7829321Z [36;1m    sleep 2[0m
+2026-12-10T11:20:33.7829515Z [36;1m    sudo fuser -km "$MNT" 2>/dev/null[0m
+2026-12-10T11:20:33.7829743Z [36;1m    sudo umount -R "$MNT"[0m
+2026-12-10T11:20:33.7829944Z [36;1m  fi[0m
+2026-12-10T11:20:33.7830099Z [36;1m  sudo sync[0m
+2026-12-10T11:20:33.7830262Z [36;1m  return $rc[0m
+2026-12-10T11:20:33.7830430Z [36;1m}[0m
+2026-12-10T11:20:33.7830589Z [36;1mtrap cleanup EXIT[0m
+2026-12-10T11:20:33.7830770Z [36;1m[0m
+2026-12-10T11:20:33.7830931Z [36;1mecho "=== 解压 Ubuntu Base 到镜像 ==="[0m
+2026-12-10T11:20:33.7831187Z [36;1msudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"[0m
+2026-12-10T11:20:33.7831421Z [36;1m[0m
+2026-12-10T11:20:33.7831577Z [36;1mecho "=== 准备 chroot 环境 ==="[0m
+2026-12-10T11:20:33.7831826Z [36;1msudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"[0m
+2026-12-10T11:20:33.7832124Z [36;1msudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"[0m
+2026-12-10T11:20:33.7832359Z [36;1m[0m
+2026-12-10T11:20:33.7832521Z [36;1m# 顺序有讲究：dev 必须在 dev/pts 之前[0m
+2026-12-10T11:20:33.7832744Z [36;1mfor d in proc sys dev dev/pts; do[0m
+2026-12-10T11:20:33.7832983Z [36;1m  sudo mount --bind "/$d" "$MNT/$d"[0m
+2026-12-10T11:20:33.7833187Z [36;1mdone[0m
+2026-12-10T11:20:33.7833341Z [36;1m[0m
+2026-12-10T11:20:33.7833544Z [36;1m# 写入 Ubuntu 22.04 的中科大 ARM 源（ubuntu-ports）[0m
+2026-12-10T11:20:33.7833829Z [36;1m# 绝对不能用带缩进的 heredoc，否则 apt 会因为行首空格忽略这些源[0m
+2026-12-10T11:20:33.7834074Z [36;1m# 这里使用 cat 和 EOF，确保顶格写入[0m
+2026-12-10T11:20:33.7834325Z [36;1msudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF[0m
+2026-12-10T11:20:33.7834708Z [36;1mdeb http://${APT_MIRROR}/ubuntu-ports/ jammy main restricted universe multiverse[0m
+2026-12-10T11:20:33.7835183Z [36;1mdeb http://${APT_MIRROR}/ubuntu-ports/ jammy-updates main restricted universe multiverse[0m
+2026-12-10T11:20:33.7835677Z [36;1mdeb http://${APT_MIRROR}/ubuntu-ports/ jammy-backports main restricted universe multiverse[0m
+2026-12-10T11:20:33.7836364Z [36;1mdeb http://${APT_MIRROR}/ubuntu-ports/ jammy-security main restricted universe multiverse[0m
+2026-12-10T11:20:33.7836712Z [36;1mEOF[0m
+2026-12-10T11:20:33.7837011Z [36;1m[0m
+2026-12-10T11:20:33.7837179Z [36;1mecho "=== 铺覆盖层（最后拷，优先级最高）==="[0m
+2026-12-10T11:20:33.7837401Z [36;1msudo cp -a overlay/. "$MNT/"[0m
+2026-12-10T11:20:33.7837600Z [36;1m[0m
+2026-12-10T11:20:33.7837759Z [36;1mecho "=== 断言 overlay 版本没被覆盖 ==="[0m
+2026-12-10T11:20:33.7838037Z [36;1mif ! sudo grep -q 'hkdm 触发' "$MNT/usr/bin/power.sh"; then[0m
+2026-12-10T11:20:33.7838538Z [36;1m  echo "::error::/usr/bin/power.sh 不是 overlay 里的重写版，检查拷贝顺序"[0m
+2026-12-10T11:20:33.7838795Z [36;1m  exit 1[0m
+2026-12-10T11:20:33.7838951Z [36;1mfi[0m
+2026-12-10T11:20:33.7839099Z [36;1m[0m
+2026-12-10T11:20:33.7839250Z [36;1mecho "=== chroot 内配置 ==="[0m
+2026-12-10T11:20:33.7839497Z [36;1msudo cp scripts/configure-rootfs.sh "$MNT/tmp/"[0m
+2026-12-10T11:20:33.7839747Z [36;1msudo chroot "$MNT" env \[0m
+2026-12-10T11:20:33.7839966Z [36;1m  USERNAME="$USERNAME" \[0m
+2026-12-10T11:20:33.7840169Z [36;1m  LOCALE="$LOCALE" \[0m
+2026-12-10T11:20:33.7840375Z [36;1m  EXTRA_LOCALE="$EXTRA_LOCALE" \[0m
+2026-12-10T11:20:33.7840591Z [36;1m  TIMEZONE="$TIMEZONE" \[0m
+2026-12-10T11:20:33.7840794Z [36;1m  APT_MIRROR="$APT_MIRROR" \[0m
+2026-12-10T11:20:33.7840998Z [36;1m  USER_PASSWORD="1234" \[0m
+2026-12-10T11:20:33.7841212Z [36;1m  /bin/bash /tmp/configure-rootfs.sh[0m
+2026-12-10T11:20:33.7841473Z [36;1msudo rm -f "$MNT/tmp/configure-rootfs.sh"[0m
+2026-12-10T11:20:33.7841711Z [36;1m[0m
+2026-12-10T11:20:33.7841862Z [36;1mecho "=== 产物完整性断言 ==="[0m
+2026-12-10T11:20:33.7842132Z [36;1mfor f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard \[0m
+2026-12-10T11:20:33.7842434Z [36;1m         /usr/local/sbin/grow-rootfs \[0m
+2026-12-10T11:20:33.7842679Z [36;1m         /etc/hkdm/config.d/power.toml \[0m
+2026-12-10T11:20:33.7842928Z [36;1m         /etc/systemd/system/hkdm.service \[0m
+2026-12-10T11:20:33.7843215Z [36;1m         /etc/systemd/system/buffyboard.service \[0m
+2026-12-10T11:20:33.7843492Z [36;1m         /etc/systemd/system/grow-rootfs.service \[0m
+2026-12-10T11:20:33.7843821Z [36;1m         /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \[0m
+2026-12-10T11:20:33.7844190Z [36;1m         /etc/systemd/system/getty@tty1.service.d/override.conf \[0m
+2026-12-10T11:20:33.7844513Z [36;1m         /etc/systemd/logind.conf.d/10-powerkey.conf \[0m
+2026-12-10T11:20:33.7844785Z [36;1m         /etc/modules-load.d/uinput.conf; do[0m
+2026-12-10T11:20:33.7845017Z [36;1m  if [ ! -e "$MNT$f" ]; then[0m
+2026-12-10T11:20:33.7845224Z [36;1m    echo "::error::$f 不在镜像里"[0m
+2026-12-10T11:20:33.7845418Z [36;1m    exit 1[0m
+2026-12-10T11:20:33.7845581Z [36;1m  fi[0m
+2026-12-10T11:20:33.7845732Z [36;1mdone[0m
+2026-12-10T11:20:33.7845885Z [36;1m[0m
+2026-12-10T11:20:33.7846038Z [36;1mecho "=== 动态库检查 ==="[0m
+2026-12-10T11:20:33.7846216Z [36;1mrc=0[0m
+2026-12-10T11:20:33.7846388Z [36;1mfor b in hkdm buffyboard; do[0m
+2026-12-10T11:20:33.7846593Z [36;1m  echo "--- $b ---"[0m
+2026-12-10T11:20:33.7846868Z [36;1m  sudo chroot "$MNT" ldd "/usr/bin/$b" 2>&1 | tee "/tmp/ldd-$b.txt" || true[0m
+2026-12-10T11:20:33.7847197Z [36;1m  if grep -q 'not found' "/tmp/ldd-$b.txt"; then[0m
+2026-12-10T11:20:33.7847450Z [36;1m    echo "::error::$b 有未满足的动态库依赖（见上）"[0m
+2026-12-10T11:20:33.7847655Z [36;1m    rc=1[0m
+2026-12-10T11:20:33.7847811Z [36;1m  fi[0m
+2026-12-10T11:20:33.7847957Z [36;1mdone[0m
+2026-12-10T11:20:33.7848246Z [36;1m[ "$rc" -eq 0 ][0m
+2026-12-10T11:20:33.7848424Z [36;1m[0m
+2026-12-10T11:20:33.7848585Z [36;1mecho "=== 已启用的关键服务 ==="[0m
+2026-12-10T11:20:33.7848808Z [36;1msudo chroot "$MNT" systemctl is-enabled \[0m
+2026-12-10T11:20:33.7849102Z [36;1m  ssh NetworkManager systemd-timesyncd hkdm grow-rootfs \[0m
+2026-12-10T11:20:33.7849428Z [36;1m  getty@tty1.service serial-getty@ttyGS0.service || true[0m
+2026-12-10T11:20:33.7849676Z [36;1m[0m
+2026-12-10T11:20:33.7849963Z [36;1mecho "=== 占用情况 ==="[0m
+2026-12-10T11:20:33.7850148Z [36;1mdf -h "$MNT"[0m
+2026-12-10T11:20:33.7901288Z shell: /usr/bin/bash -e {0}
+2026-12-10T11:20:33.7901496Z env:
+2026-12-10T11:20:33.7901818Z   MNT: /mnt/rootfs
+2026-12-10T11:20:33.7902002Z   USERNAME: pathpass2
+2026-12-10T11:20:33.7902197Z   APT_MIRROR: mirrors.ustc.edu.cn
+2026-12-10T11:20:33.7902409Z   IMG_SIZE: 2G
+2026-12-10T11:20:33.7902572Z   LOCALE: zh_CN.UTF-8
+2026-12-10T11:20:33.7902751Z   EXTRA_LOCALE: en_US.UTF-8
+2026-12-10T11:20:33.7902946Z   TIMEZONE: Asia/Shanghai
+2026-12-10T11:20:33.7903132Z   SUITE: jammy
+2026-12-10T11:20:33.7903292Z   DEBVER: 22.04
+2026-12-10T11:20:33.7903452Z ##[endgroup]
+2026-12-10T11:20:33.7970068Z ++ TZ=Asia/Shanghai
+2026-12-10T11:20:33.7970361Z ++ date +%Y%m%d-%H%M
+2026-12-10T11:20:33.8058598Z + STAMP=20261210-1920
+2026-12-10T11:20:33.8063606Z + echo '::notice::Ubuntu 22.04 (jammy)，构建于 20261210-1920 CST'
+2026-12-10T11:20:33.8077628Z ##[notice]Ubuntu 22.04 (jammy)，构建于 20261210-1920 CST
+2026-12-10T11:20:33.8083765Z + echo BUILD_STAMP=20261210-1920
+2026-12-10T11:20:33.8084041Z + echo RELEASE_TAG=rootfs-ubuntu-jammy-20261210-1920
+2026-12-10T11:20:33.8084356Z + echo ARTIFACT=rootfs-ubuntu-jammy-20261210-1920.zip
+2026-12-10T11:20:33.8084810Z + BASE_URL=https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04-base-arm64.tar.gz
+2026-12-10T11:20:33.8085460Z + wget -q https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04-base-arm64.tar.gz -O /tmp/ubuntu-base.tar.gz
+2026-12-10T11:20:35.0354168Z + qemu-img create -f raw root.img 2G
+2026-12-10T11:20:35.0384174Z Formatting 'root.img', fmt=raw size=2147483648
+2026-12-10T11:20:35.0394638Z + mkfs.ext4 -F -L ubuntu-rootfs root.img
+2026-12-10T11:20:35.0414289Z mke2fs 1.46.5 (30-Dec-2021)
+2026-12-10T11:20:35.3534132Z Discarding device blocks:      0/524288             done                            
+2026-12-10T11:20:35.3534820Z Creating filesystem with 524288 4k blocks and 131072 inodes
+2026-12-10T11:20:35.3535341Z Filesystem UUID: 2175cd75-446e-4933-b7f1-45ea514907c3
+2026-12-10T11:20:35.3535742Z Superblock backups stored on blocks: 
+2026-12-10T11:20:35.3536092Z 	32768, 98304, 163840, 229376, 294912
+2026-12-10T11:20:35.3536303Z 
+2026-12-10T11:20:35.3536617Z Allocating group tables:  0/16     done                            
+2026-12-10T11:20:35.3537146Z Writing inode tables:  0/16     done                            
+2026-12-10T11:20:35.3545634Z Creating journal (16384 blocks): done
+2026-12-10T11:20:35.4087392Z Writing superblocks and filesystem accounting information:  0/16     done
+2026-12-10T11:20:35.4087704Z 
+2026-12-10T11:20:35.4089751Z + sudo mkdir -p /mnt/rootfs
+2026-12-10T11:20:35.4170142Z + sudo mount -o loop root.img /mnt/rootfs
+2026-12-10T11:20:35.4292384Z + trap cleanup EXIT
+2026-12-10T11:20:35.4292978Z === 解压 Ubuntu Base 到镜像 ===
+2026-12-10T11:20:35.4293805Z + echo '=== 解压 Ubuntu Base 到镜像 ==='
+2026-12-10T11:20:35.4294255Z + sudo tar -xzf /tmp/ubuntu-base.tar.gz -C /mnt/rootfs
+2026-12-10T11:20:35.9600660Z + echo '=== 准备 chroot 环境 ==='
+2026-12-10T11:20:35.9600997Z + sudo cp /usr/bin/qemu-aarch64-static /mnt/rootfs/usr/bin/
+2026-12-10T11:20:35.9601353Z === 准备 chroot 环境 ===
+2026-12-10T11:20:35.9715019Z + sudo cp /etc/resolv.conf /mnt/rootfs/etc/resolv.conf
+2026-12-10T11:20:35.9788651Z + for d in proc sys dev dev/pts
+2026-12-10T11:20:35.9788911Z + sudo mount --bind /proc /mnt/rootfs/proc
+2026-12-10T11:20:35.9881373Z + for d in proc sys dev dev/pts
+2026-12-10T11:20:35.9882018Z + sudo mount --bind /sys /mnt/rootfs/sys
+2026-12-10T11:20:35.9945494Z + for d in proc sys dev dev/pts
+2026-12-10T11:20:35.9946073Z + sudo mount --bind /dev /mnt/rootfs/dev
+2026-12-10T11:20:36.0022696Z + for d in proc sys dev dev/pts
+2026-12-10T11:20:36.0023112Z + sudo mount --bind /dev/pts /mnt/rootfs/dev/pts
+2026-12-10T11:20:36.0100123Z + sudo tee /mnt/rootfs/etc/apt/sources.list
+2026-12-10T11:20:36.0170510Z + echo '=== 铺覆盖层（最后拷，优先级最高）==='
+2026-12-10T11:20:36.0170891Z === 铺覆盖层（最后拷，优先级最高）===
+2026-12-10T11:20:36.0171484Z + sudo cp -a overlay/. /mnt/rootfs/
+2026-12-10T11:20:36.0234439Z cp: cannot stat 'overlay/.': No such file or directory
+2026-12-10T11:20:36.0243509Z + cleanup
+2026-12-10T11:20:36.0244037Z + local rc=1
+2026-12-10T11:20:36.0244285Z + set +e
+2026-12-10T11:20:36.0244666Z + echo '=== 清理：卸载 /mnt/rootfs ==='
+2026-12-10T11:20:36.0245061Z + sudo rm -f /mnt/rootfs/usr/bin/qemu-aarch64-static
+2026-12-10T11:20:36.0245476Z === 清理：卸载 /mnt/rootfs ===
+2026-12-10T11:20:36.0323163Z + sudo umount -R /mnt/rootfs
+2026-12-10T11:20:36.6429399Z + mountpoint -q /mnt/rootfs
+2026-12-10T11:20:36.6517415Z + sudo sync
+2026-12-10T11:20:41.8731896Z + return 1
+2026-12-10T11:20:41.8739950Z ##[error]Process completed with exit code 1.
+2026-12-10T11:20:41.8851070Z Post job cleanup.
+2026-12-10T11:20:41.9582344Z [command]/usr/bin/git version
+2026-12-10T11:20:41.9617412Z git version 2.56.1
+2026-12-10T11:20:41.9651549Z Temporarily overriding HOME='/home/runner/work/_temp/eb35c9dc-f115-4d2e-a71d-06d761ee0614' before making global git config changes
+2026-12-10T11:20:41.9652331Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-10T11:20:41.9656601Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:20:41.9694068Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-10T11:20:41.9749381Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-10T11:20:41.9983654Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-10T11:20:42.0009075Z http.https://github.com/.extraheader
+2026-12-10T11:20:42.0019114Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-10T11:20:42.0057818Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-10T11:20:42.0316190Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-10T11:20:42.0355421Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-10T11:20:42.0743700Z Cleaning up orphan processes
+2026-12-10T11:20:42.1105833Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

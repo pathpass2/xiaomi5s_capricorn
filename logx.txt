@@ -1,0 +1,1201 @@
+﻿2026-12-10T11:18:08.2578367Z Current runner version: '2.338.2'
+2026-12-10T11:18:08.2600650Z ##[group]Runner Image Provisioner
+2026-12-10T11:18:08.2601465Z Hosted Compute Agent
+2026-12-10T11:18:08.2602306Z Version: 20261111.635
+2026-12-10T11:18:08.2602865Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-10T11:18:08.2603496Z Build Date: 2026-11-11T01:49:01Z
+2026-12-10T11:18:08.2604125Z Worker ID: {fed0ee52-418e-4f8d-aac6-1630763d561a}
+2026-12-10T11:18:08.2604721Z Region: centralus
+2026-12-10T11:18:08.2605198Z Cloud: Azure
+2026-12-10T11:18:08.2605737Z ##[endgroup]
+2026-12-10T11:18:08.2607431Z ##[group]Operating System
+2026-12-10T11:18:08.2608064Z Ubuntu
+2026-12-10T11:18:08.2608533Z 22.04.5
+2026-12-10T11:18:08.2608959Z LTS
+2026-12-10T11:18:08.2609478Z ##[endgroup]
+2026-12-10T11:18:08.2609977Z ##[group]Runner Image
+2026-12-10T11:18:08.2610529Z Image: ubuntu-22.04
+2026-12-10T11:18:08.2611052Z Version: 20261129.378.1
+2026-12-10T11:18:08.2612190Z Included Software: https://github.com/actions/runner-images/blob/ubuntu22/20261129.378/images/ubuntu/Ubuntu2204-Readme.md
+2026-12-10T11:18:08.2613463Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu22%2F20261129.378
+2026-12-10T11:18:08.2614311Z ##[endgroup]
+2026-12-10T11:18:08.2615303Z ##[group]GITHUB_TOKEN Permissions
+2026-12-10T11:18:08.2617435Z Contents: write
+2026-12-10T11:18:08.2617985Z Metadata: read
+2026-12-10T11:18:08.2618490Z ##[endgroup]
+2026-12-10T11:18:08.2620413Z Secret source: Actions
+2026-12-10T11:18:08.2621203Z Cache mode: write
+2026-12-10T11:18:08.2622070Z Prepare workflow directory
+2026-12-10T11:18:08.2984365Z Prepare all required actions
+2026-12-10T11:18:08.3023722Z Getting action download info
+2026-12-10T11:18:08.6374158Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-10T11:18:08.7412951Z Download action repository 'ncipollo/release-action@v1' (SHA:339a81892b84b4eeb0f6e744e4574d79d0d9b8dd)
+2026-12-10T11:18:09.2535282Z Complete job name: build
+2026-12-10T11:18:09.3318290Z ##[group]Run actions/checkout@v4
+2026-12-10T11:18:09.3319119Z with:
+2026-12-10T11:18:09.3319491Z   fetch-depth: 1
+2026-12-10T11:18:09.3319915Z   repository: pathpass2/xiaomi5s_capricorn
+2026-12-10T11:18:09.3323501Z   token: ***
+2026-12-10T11:18:09.3323882Z   ssh-strict: true
+2026-12-10T11:18:09.3324277Z   ssh-user: git
+2026-12-10T11:18:09.3324664Z   persist-credentials: true
+2026-12-10T11:18:09.3325087Z   clean: true
+2026-12-10T11:18:09.3325473Z   sparse-checkout-cone-mode: true
+2026-12-10T11:18:09.3325923Z   fetch-tags: false
+2026-12-10T11:18:09.3326313Z   show-progress: true
+2026-12-10T11:18:09.3326704Z   lfs: false
+2026-12-10T11:18:09.3327301Z   submodules: false
+2026-12-10T11:18:09.3327712Z   set-safe-directory: true
+2026-12-10T11:18:09.3328155Z   allow-unsafe-pr-checkout: false
+2026-12-10T11:18:09.3328772Z env:
+2026-12-10T11:18:09.3329128Z   TZ: Asia/Shanghai
+2026-12-10T11:18:09.3329530Z   BOARD: rk3588-evb4-lpddr4-v10
+2026-12-10T11:18:09.3329955Z   MNT: /mnt/rootfs
+2026-12-10T11:18:09.3330389Z   BUILD_IMG_SIZE: 6G
+2026-12-10T11:18:09.3330827Z   BOOT_MIB: 512
+2026-12-10T11:18:09.3331198Z   BOOT_START_SEC: 32768
+2026-12-10T11:18:09.3331624Z   USER_NAME: pathpass2
+2026-12-10T11:18:09.3332059Z   ROOT_UUID: 3d5a63f7-e85b-4637-af14-a6963f0f48d8
+2026-12-10T11:18:09.3332604Z   BOOT_UUID: b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31
+2026-12-10T11:18:09.3333133Z   CROSS_COMPILE: aarch64-linux-gnu-
+2026-12-10T11:18:09.3333580Z ##[endgroup]
+2026-12-10T11:18:09.4924077Z Syncing repository: pathpass2/xiaomi5s_capricorn
+2026-12-10T11:18:09.4926724Z ##[group]Getting Git version info
+2026-12-10T11:18:09.4928068Z Working directory is '/home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn'
+2026-12-10T11:18:09.4929753Z [command]/usr/bin/git version
+2026-12-10T11:18:09.4942199Z git version 2.56.1
+2026-12-10T11:18:09.4961694Z ##[endgroup]
+2026-12-10T11:18:09.4974936Z Temporarily overriding HOME='/home/runner/work/_temp/3e4c15ed-0fe3-4b5c-99a7-cd903283089a' before making global git config changes
+2026-12-10T11:18:09.4976930Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-10T11:18:09.4980265Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:18:09.5023779Z Deleting the contents of '/home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn'
+2026-12-10T11:18:09.5027265Z ##[group]Initializing the repository
+2026-12-10T11:18:09.5031632Z [command]/usr/bin/git init /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:18:09.5101304Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-10T11:18:09.5103140Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-10T11:18:09.5104746Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-10T11:18:09.5106035Z hint: call:
+2026-12-10T11:18:09.5106759Z hint:
+2026-12-10T11:18:09.5107820Z hint: 	git config --global init.defaultBranch <name>
+2026-12-10T11:18:09.5108965Z hint:
+2026-12-10T11:18:09.5109889Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-10T11:18:09.5111294Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-10T11:18:09.5112533Z hint:
+2026-12-10T11:18:09.5113313Z hint: 	git branch -m <name>
+2026-12-10T11:18:09.5114210Z hint:
+2026-12-10T11:18:09.5115278Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-10T11:18:09.5117469Z Initialized empty Git repository in /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn/.git/
+2026-12-10T11:18:09.5136630Z [command]/usr/bin/git remote add origin https://github.com/pathpass2/xiaomi5s_capricorn
+2026-12-10T11:18:09.5217296Z ##[endgroup]
+2026-12-10T11:18:09.5218399Z ##[group]Disabling automatic garbage collection
+2026-12-10T11:18:09.5219398Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-10T11:18:09.5249026Z ##[endgroup]
+2026-12-10T11:18:09.5250163Z ##[group]Setting up auth
+2026-12-10T11:18:09.5256655Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-10T11:18:09.5298093Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-10T11:18:09.5606734Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-10T11:18:09.5649909Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-10T11:18:09.5889080Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-10T11:18:09.5924032Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-10T11:18:09.6150324Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-10T11:18:09.6193312Z ##[endgroup]
+2026-12-10T11:18:09.6194171Z ##[group]Fetching the repository
+2026-12-10T11:18:09.6200872Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c87d1e41d0dbf3daf4da5239a80cdcebb959bed4:refs/remotes/origin/main
+2026-12-10T11:18:25.6193012Z From https://github.com/pathpass2/xiaomi5s_capricorn
+2026-12-10T11:18:25.6193619Z  * [new ref]         c87d1e41d0dbf3daf4da5239a80cdcebb959bed4 -> origin/main
+2026-12-10T11:18:25.6195583Z ##[endgroup]
+2026-12-10T11:18:25.6196072Z ##[group]Determining the checkout info
+2026-12-10T11:18:25.6203276Z ##[endgroup]
+2026-12-10T11:18:25.6203779Z [command]/usr/bin/git sparse-checkout disable
+2026-12-10T11:18:25.6249857Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-10T11:18:25.6287018Z ##[group]Checking out the ref
+2026-12-10T11:18:25.6291562Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-10T11:18:26.7164408Z Updating files:  31% (326/1029)
+2026-12-10T11:18:26.8823264Z Updating files:  32% (330/1029)
+2026-12-10T11:18:27.0212090Z Updating files:  33% (340/1029)
+2026-12-10T11:18:27.1506920Z Updating files:  34% (350/1029)
+2026-12-10T11:18:27.4570676Z Updating files:  35% (361/1029)
+2026-12-10T11:18:27.6373985Z Updating files:  36% (371/1029)
+2026-12-10T11:18:27.6374910Z Updating files:  36% (380/1029)
+2026-12-10T11:18:27.6915312Z Updating files:  37% (381/1029)
+2026-12-10T11:18:27.7256236Z Updating files:  38% (392/1029)
+2026-12-10T11:18:27.7270929Z Updating files:  39% (402/1029)
+2026-12-10T11:18:27.7295224Z Updating files:  40% (412/1029)
+2026-12-10T11:18:27.7605093Z Updating files:  41% (422/1029)
+2026-12-10T11:18:27.7621130Z Updating files:  42% (433/1029)
+2026-12-10T11:18:27.7671677Z Updating files:  43% (443/1029)
+2026-12-10T11:18:27.7852660Z Updating files:  44% (453/1029)
+2026-12-10T11:18:27.7878991Z Updating files:  45% (464/1029)
+2026-12-10T11:18:27.7917810Z Updating files:  46% (474/1029)
+2026-12-10T11:18:27.7922677Z Updating files:  47% (484/1029)
+2026-12-10T11:18:27.8768846Z Updating files:  48% (494/1029)
+2026-12-10T11:18:27.9053427Z Updating files:  49% (505/1029)
+2026-12-10T11:18:28.0213536Z Updating files:  50% (515/1029)
+2026-12-10T11:18:28.0970660Z Updating files:  51% (525/1029)
+2026-12-10T11:18:28.1176560Z Updating files:  52% (536/1029)
+2026-12-10T11:18:28.4027464Z Updating files:  53% (546/1029)
+2026-12-10T11:18:28.4045616Z Updating files:  54% (556/1029)
+2026-12-10T11:18:28.4069913Z Updating files:  55% (566/1029)
+2026-12-10T11:18:28.4085865Z Updating files:  56% (577/1029)
+2026-12-10T11:18:28.4103890Z Updating files:  57% (587/1029)
+2026-12-10T11:18:28.4123678Z Updating files:  58% (597/1029)
+2026-12-10T11:18:28.4137633Z Updating files:  59% (608/1029)
+2026-12-10T11:18:28.4153161Z Updating files:  60% (618/1029)
+2026-12-10T11:18:28.4167492Z Updating files:  61% (628/1029)
+2026-12-10T11:18:28.4183118Z Updating files:  62% (638/1029)
+2026-12-10T11:18:28.4196169Z Updating files:  63% (649/1029)
+2026-12-10T11:18:28.4209025Z Updating files:  64% (659/1029)
+2026-12-10T11:18:28.4224419Z Updating files:  65% (669/1029)
+2026-12-10T11:18:28.4238159Z Updating files:  66% (680/1029)
+2026-12-10T11:18:28.4252685Z Updating files:  67% (690/1029)
+2026-12-10T11:18:28.4269651Z Updating files:  68% (700/1029)
+2026-12-10T11:18:28.4285697Z Updating files:  69% (711/1029)
+2026-12-10T11:18:28.4302406Z Updating files:  70% (721/1029)
+2026-12-10T11:18:28.4319633Z Updating files:  71% (731/1029)
+2026-12-10T11:18:28.4336473Z Updating files:  72% (741/1029)
+2026-12-10T11:18:28.4529873Z Updating files:  73% (752/1029)
+2026-12-10T11:18:28.4584292Z Updating files:  74% (762/1029)
+2026-12-10T11:18:28.4641793Z Updating files:  75% (772/1029)
+2026-12-10T11:18:28.4715052Z Updating files:  76% (783/1029)
+2026-12-10T11:18:28.4962875Z Updating files:  77% (793/1029)
+2026-12-10T11:18:28.5016988Z Updating files:  78% (803/1029)
+2026-12-10T11:18:28.5228877Z Updating files:  79% (813/1029)
+2026-12-10T11:18:28.5406882Z Updating files:  80% (824/1029)
+2026-12-10T11:18:28.5504132Z Updating files:  81% (834/1029)
+2026-12-10T11:18:28.5505914Z Updating files:  82% (844/1029)
+2026-12-10T11:18:28.5509804Z Updating files:  83% (855/1029)
+2026-12-10T11:18:28.5513158Z Updating files:  84% (865/1029)
+2026-12-10T11:18:28.5516929Z Updating files:  85% (875/1029)
+2026-12-10T11:18:28.5520665Z Updating files:  86% (885/1029)
+2026-12-10T11:18:28.5524123Z Updating files:  87% (896/1029)
+2026-12-10T11:18:28.5527410Z Updating files:  88% (906/1029)
+2026-12-10T11:18:28.5530884Z Updating files:  89% (916/1029)
+2026-12-10T11:18:28.5534229Z Updating files:  90% (927/1029)
+2026-12-10T11:18:28.5537623Z Updating files:  91% (937/1029)
+2026-12-10T11:18:28.5541295Z Updating files:  92% (947/1029)
+2026-12-10T11:18:28.5544445Z Updating files:  93% (957/1029)
+2026-12-10T11:18:28.5547849Z Updating files:  94% (968/1029)
+2026-12-10T11:18:28.5551216Z Updating files:  95% (978/1029)
+2026-12-10T11:18:28.5554783Z Updating files:  96% (988/1029)
+2026-12-10T11:18:28.5559825Z Updating files:  97% (999/1029)
+2026-12-10T11:18:28.5562957Z Updating files:  98% (1009/1029)
+2026-12-10T11:18:28.5566108Z Updating files:  99% (1019/1029)
+2026-12-10T11:18:28.5643745Z Updating files: 100% (1029/1029)
+2026-12-10T11:18:28.5644101Z Updating files: 100% (1029/1029), done.
+2026-12-10T11:18:28.5644443Z Switched to a new branch 'main'
+2026-12-10T11:18:28.5644752Z branch 'main' set up to track 'origin/main'.
+2026-12-10T11:18:28.5709387Z ##[endgroup]
+2026-12-10T11:18:28.5755509Z [command]/usr/bin/git log -1 --format=%H
+2026-12-10T11:18:28.5785468Z c87d1e41d0dbf3daf4da5239a80cdcebb959bed4
+2026-12-10T11:18:28.5973937Z ##[group]Run set -euxo pipefail
+2026-12-10T11:18:28.5974317Z [36;1mset -euxo pipefail[0m
+2026-12-10T11:18:28.5974666Z [36;1m# bindeb-pkg 需要 arm64 的 libssl-dev，先开 multiarch 再 update[0m
+2026-12-10T11:18:28.5974996Z [36;1msudo dpkg --add-architecture arm64[0m
+2026-12-10T11:18:28.5975245Z [36;1m# apt-get update 偶发失败，加重试[0m
+2026-12-10T11:18:28.5975471Z [36;1mfor i in 1 2 3; do[0m
+2026-12-10T11:18:28.5975718Z [36;1m  sudo apt-get update -y && break[0m
+2026-12-10T11:18:28.5975992Z [36;1m  echo "::warning::apt-get update failed, retry $i/3"[0m
+2026-12-10T11:18:28.5976252Z [36;1m  sleep 10[0m
+2026-12-10T11:18:28.5976422Z [36;1mdone[0m
+2026-12-10T11:18:28.5976596Z [36;1m# 必需包：缺任何一个都会让后续步骤失败[0m
+2026-12-10T11:18:28.5976845Z [36;1msudo apt-get install -y --no-install-recommends \[0m
+2026-12-10T11:18:28.5977364Z [36;1m  build-essential bc bison flex libssl-dev libssl-dev:arm64 libgnutls28-dev \[0m
+2026-12-10T11:18:28.5977905Z [36;1m  libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \[0m
+2026-12-10T11:18:28.5978265Z [36;1m  liblz4-tool python3-pyelftools \[0m
+2026-12-10T11:18:28.5978508Z [36;1m  debhelper libelf-dev libdw-dev \[0m
+2026-12-10T11:18:28.5978765Z [36;1m  qemu-user-static qemu-utils debootstrap \[0m
+2026-12-10T11:18:28.5979020Z [36;1m  e2fsprogs dosfstools mtools \[0m
+2026-12-10T11:18:28.5979272Z [36;1m  parted fdisk wget curl unzip zip git rsync[0m
+2026-12-10T11:18:28.5979567Z [36;1m# 可选包：装不上不阻塞构建（binfmt-support / android-sdk 在部分镜像不可用）[0m
+2026-12-10T11:18:28.5979931Z [36;1mfor p in binfmt-support android-sdk-libsparse-utils; do[0m
+2026-12-10T11:18:28.5980302Z [36;1m  sudo apt-get install -y --no-install-recommends "$p" \[0m
+2026-12-10T11:18:28.5980655Z [36;1m    || echo "::warning::optional package $p unavailable, skipping"[0m
+2026-12-10T11:18:28.5980933Z [36;1mdone[0m
+2026-12-10T11:18:28.6153346Z shell: /usr/bin/bash -e {0}
+2026-12-10T11:18:28.6153612Z env:
+2026-12-10T11:18:28.6153804Z   TZ: Asia/Shanghai
+2026-12-10T11:18:28.6154019Z   BOARD: rk3588-evb4-lpddr4-v10
+2026-12-10T11:18:28.6154227Z   MNT: /mnt/rootfs
+2026-12-10T11:18:28.6154404Z   BUILD_IMG_SIZE: 6G
+2026-12-10T11:18:28.6154581Z   BOOT_MIB: 512
+2026-12-10T11:18:28.6154750Z   BOOT_START_SEC: 32768
+2026-12-10T11:18:28.6154944Z   USER_NAME: pathpass2
+2026-12-10T11:18:28.6155157Z   ROOT_UUID: 3d5a63f7-e85b-4637-af14-a6963f0f48d8
+2026-12-10T11:18:28.6155420Z   BOOT_UUID: b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31
+2026-12-10T11:18:28.6155682Z   CROSS_COMPILE: aarch64-linux-gnu-
+2026-12-10T11:18:28.6155906Z ##[endgroup]
+2026-12-10T11:18:28.6255723Z + sudo dpkg --add-architecture arm64
+2026-12-10T11:18:28.6823995Z + for i in 1 2 3
+2026-12-10T11:18:28.6824345Z + sudo apt-get update -y
+2026-12-10T11:18:28.7711924Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-10T11:18:28.7986495Z Get:6 https://packages.microsoft.com/ubuntu/22.04/prod jammy InRelease [3632 B]
+2026-12-10T11:18:28.8088465Z Hit:2 http://azure.archive.ubuntu.com/ubuntu jammy InRelease
+2026-12-10T11:18:28.8105073Z Get:3 http://azure.archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+2026-12-10T11:18:28.8144753Z Get:4 http://azure.archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+2026-12-10T11:18:28.8185634Z Get:5 http://azure.archive.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+2026-12-10T11:18:28.8781116Z Get:7 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main amd64 Packages [1217 kB]
+2026-12-10T11:18:28.8969247Z Get:8 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main armhf Packages [23.8 kB]
+2026-12-10T11:18:28.9019517Z Get:9 https://packages.microsoft.com/ubuntu/22.04/prod jammy/main arm64 Packages [925 kB]
+2026-12-10T11:18:28.9793779Z Ign:10 http://azure.archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:28.9875878Z Ign:11 http://azure.archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:28.9885666Z Ign:12 http://azure.archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:28.9893758Z Ign:13 http://azure.archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:29.0564051Z Get:14 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4087 kB]
+2026-12-10T11:18:29.0827966Z Ign:15 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:29.0829495Z Get:16 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main Translation-en [597 kB]
+2026-12-10T11:18:29.0852525Z Get:17 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7045 kB]
+2026-12-10T11:18:29.1239545Z Ign:18 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:29.1257931Z Get:19 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted Translation-en [1349 kB]
+2026-12-10T11:18:29.1753513Z Get:20 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1328 kB]
+2026-12-10T11:18:29.1821585Z Ign:21 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:29.1836320Z Get:22 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe Translation-en [341 kB]
+2026-12-10T11:18:29.1858630Z Ign:23 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:29.1862023Z Get:24 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [86.3 kB]
+2026-12-10T11:18:29.1878236Z Get:25 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse Translation-en [16.4 kB]
+2026-12-10T11:18:29.1886593Z Ign:26 http://azure.archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:29.1900180Z Ign:27 http://azure.archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:29.2415170Z Ign:28 http://azure.archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:29.2422411Z Get:29 http://azure.archive.ubuntu.com/ubuntu jammy-security/main amd64 Packages [3829 kB]
+2026-12-10T11:18:29.2590678Z Get:30 http://azure.archive.ubuntu.com/ubuntu jammy-security/main Translation-en [532 kB]
+2026-12-10T11:18:29.2620388Z Ign:31 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:29.2638869Z Get:32 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [6800 kB]
+2026-12-10T11:18:29.2965273Z Get:33 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted Translation-en [1303 kB]
+2026-12-10T11:18:29.3431306Z Ign:34 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:29.3450597Z Get:35 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1097 kB]
+2026-12-10T11:18:29.3500665Z Get:36 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe Translation-en [254 kB]
+2026-12-10T11:18:29.3518621Z Ign:37 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:29.3523103Z Get:38 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [88.5 kB]
+2026-12-10T11:18:29.3531472Z Get:39 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse Translation-en [13.9 kB]
+2026-12-10T11:18:29.7411153Z Ign:10 https://archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:29.8672550Z Ign:11 https://archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:29.9878851Z Ign:12 https://archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:30.1085446Z Ign:13 https://archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:30.2289804Z Ign:15 https://archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:30.3496313Z Ign:18 https://archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:30.4702172Z Ign:21 https://archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:30.5905958Z Ign:23 https://archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:30.6141515Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:30.6145976Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:30.7111877Z Ign:26 https://archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:30.7415138Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:30.7419181Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:30.8315621Z Ign:27 https://archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:30.8685554Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:30.8691925Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:30.9520507Z Ign:28 https://archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:30.9958859Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:30.9963916Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:31.0728442Z Ign:31 https://archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:31.1231440Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:31.1236579Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:31.1931752Z Ign:34 https://archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:31.2502674Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:31.2507285Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:31.3135847Z Ign:37 https://archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:31.3774826Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:31.3779313Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:31.5045424Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:31.5049935Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:31.5949059Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:31.6316774Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:31.6320659Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:31.7152125Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:31.7587256Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:31.7590859Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:31.8356305Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:31.8859070Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:31.8866152Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:31.9562067Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:32.0134346Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:32.0136656Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:32.0767916Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:32.1405811Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:32.1826653Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:32.1972429Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:32.2680873Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:32.2685381Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:32.3182955Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:32.4393347Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:32.5599405Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:32.5631265Z Err:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:32.5632025Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:32.5637422Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:32.6804814Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:32.6902583Z Err:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:32.6903135Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:32.6908712Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:32.8011393Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:32.8175941Z Err:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:32.8176434Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:32.8181230Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:32.9227775Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:32.9447885Z Err:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:32.9448394Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:32.9453271Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:33.0434717Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:33.0718967Z Err:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:33.0719404Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.0723613Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:33.1639213Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:33.1992065Z Err:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:33.1992648Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.1997358Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:33.2846396Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:33.3264867Z Err:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:33.3265524Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.3271579Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:33.4052411Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:33.4537796Z Err:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:33.4538367Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.4543187Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:33.5258505Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:33.5816856Z Err:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:33.5817595Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.5823292Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:33.6463916Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:33.7093057Z Err:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:33.7093532Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.7098665Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:33.8364386Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:33.8364937Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.8370115Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:33.9288581Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:33.9637365Z Err:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:33.9637816Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:33.9647491Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:34.0493737Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:34.0907559Z Err:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:34.0908187Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:34.1348654Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:34.1701324Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:34.2180020Z Err:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:34.2180592Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:34.2185367Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:34.2914190Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:34.3456093Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:34.3459060Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:34.4121150Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:34.4727518Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:34.4729588Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:34.5324677Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:34.6011907Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:34.6015555Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:34.6532634Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:34.7282475Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:34.7286140Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:34.7738827Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:34.8943998Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:35.0168599Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:35.0218610Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:35.0223479Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:35.1373395Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:35.1490106Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:35.1494785Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:35.2578686Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:35.2762453Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:35.2766699Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:35.3782466Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:35.4036365Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:35.4038749Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:35.4987673Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:35.5310882Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:35.5314914Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:35.6192688Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:35.6583864Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:35.6587871Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:35.7397741Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:35.7855649Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:35.7859434Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:35.8601956Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:35.9128776Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:35.9132705Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:36.0400953Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:36.0405224Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:36.1420101Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:36.1672176Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:36.1676977Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:36.2626674Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:36.2945596Z Err:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:36.2946133Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.2951303Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:36.3833249Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:36.4223569Z Err:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:36.4224049Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.4229401Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:36.5037596Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:36.5494908Z Err:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:36.5495423Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.5908114Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:36.6244880Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:36.6767555Z Err:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:36.6768132Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.6778395Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:36.7451645Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:36.8039187Z Err:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:36.8039641Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.8044988Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:36.8657015Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:36.9309919Z Err:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:36.9310353Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:36.9315582Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:36.9861718Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:37.1066260Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:37.2251080Z Err:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:37.2251651Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.2256663Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:37.2267415Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:37.3473894Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:37.3521592Z Err:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:37.3522196Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.3526289Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:37.4678873Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:37.4792393Z Err:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:37.4792967Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.4797727Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:37.5882831Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:37.6063719Z Err:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:37.6064282Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.6069443Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:37.7088600Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:37.7335289Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:37.7335821Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.7342574Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:37.8293983Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:37.8608072Z Err:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:37.8608625Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.8613531Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:37.9499137Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:37.9879404Z Err:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:37.9880007Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:37.9884867Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:38.1149722Z Err:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:38.1150335Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:38.1155751Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:38.2320090Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:38.2420549Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:38.2425309Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:38.3525453Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:38.3697795Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:38.3702333Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:38.4731033Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:38.4968064Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:38.4972078Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:38.5934748Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:38.6240539Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:38.6667557Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:38.7139285Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:38.7511880Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:38.7515603Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:38.8346024Z Ign:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:38.8782626Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:38.8786865Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:38.9549957Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:39.0054616Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:39.0058776Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:39.0755254Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:39.1328091Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:39.1331797Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:39.1960239Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:39.2599646Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:39.2604018Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:39.3170024Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:39.4374659Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:39.5551315Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:39.5555862Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:39.5577490Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:39.6783611Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:39.6820123Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:39.6825133Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:39.7988433Z Ign:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:39.8090726Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:39.8113348Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:39.9192529Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:39.9361257Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:39.9369551Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:40.0396917Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:40.0633625Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:40.0642545Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:40.1601470Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:40.1904744Z Err:10 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:40.1905200Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:40.3176207Z Ign:11 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:40.4409365Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:40.4444980Z Ign:12 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:40.5613626Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:40.5716366Z Ign:13 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:40.7207755Z Err:15 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:40.7208249Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:40.8259577Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:18:40.9533223Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:18:41.0806867Z Ign:23 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:18:41.2079753Z Err:26 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:18:41.2080253Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:41.3353804Z Ign:27 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:18:41.4835049Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:18:41.4835586Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:41.5896342Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:18:41.8850979Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:18:42.0122419Z Ign:37 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:18:47.8354119Z Fetched 31.3 MB in 13s (2361 kB/s)
+2026-12-10T11:18:49.6210422Z Reading package lists...
+2026-12-10T11:18:49.6369891Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:49.6371114Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-updates/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:49.6372360Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-backports/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:49.6373621Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-security/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:18:49.6374615Z E: Some index files failed to download. They have been ignored, or old ones used instead.
+2026-12-10T11:18:49.6397029Z + echo '::warning::apt-get update failed, retry 1/3'
+2026-12-10T11:18:49.6397617Z + sleep 10
+2026-12-10T11:18:49.6413492Z ##[warning]apt-get update failed, retry 1/3
+2026-12-10T11:18:59.6518899Z + for i in 1 2 3
+2026-12-10T11:18:59.6519279Z + sudo apt-get update -y
+2026-12-10T11:18:59.7322545Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-10T11:18:59.7684741Z Hit:2 http://azure.archive.ubuntu.com/ubuntu jammy InRelease
+2026-12-10T11:18:59.7688180Z Hit:6 https://packages.microsoft.com/ubuntu/22.04/prod jammy InRelease
+2026-12-10T11:18:59.7744044Z Get:3 http://azure.archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+2026-12-10T11:18:59.8162950Z Get:4 http://azure.archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+2026-12-10T11:18:59.8173288Z Get:5 http://azure.archive.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+2026-12-10T11:18:59.9213853Z Ign:7 http://azure.archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:18:59.9267367Z Ign:8 http://azure.archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:18:59.9268390Z Ign:9 http://azure.archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:18:59.9269075Z Ign:10 http://azure.archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:18:59.9758295Z Ign:11 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:18:59.9869636Z Get:12 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4087 kB]
+2026-12-10T11:18:59.9931637Z Get:13 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main Translation-en [597 kB]
+2026-12-10T11:18:59.9934399Z Ign:14 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:00.0088308Z Get:15 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7045 kB]
+2026-12-10T11:19:00.0112621Z Get:16 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted Translation-en [1349 kB]
+2026-12-10T11:19:00.0149537Z Get:17 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1328 kB]
+2026-12-10T11:19:00.0157973Z Ign:18 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:00.0176122Z Get:19 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe Translation-en [341 kB]
+2026-12-10T11:19:00.0177448Z Get:20 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [86.3 kB]
+2026-12-10T11:19:00.0668532Z Ign:21 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:00.0669815Z Get:22 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse Translation-en [16.4 kB]
+2026-12-10T11:19:00.0682636Z Ign:23 http://azure.archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:00.0701738Z Ign:24 http://azure.archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:00.1427772Z Get:25 http://azure.archive.ubuntu.com/ubuntu jammy-security/main amd64 Packages [3829 kB]
+2026-12-10T11:19:00.1437838Z Ign:26 http://azure.archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:00.1449079Z Get:27 http://azure.archive.ubuntu.com/ubuntu jammy-security/main Translation-en [532 kB]
+2026-12-10T11:19:00.1495036Z Ign:28 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:00.1669878Z Get:29 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [6800 kB]
+2026-12-10T11:19:00.1703528Z Get:30 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted Translation-en [1303 kB]
+2026-12-10T11:19:00.1712337Z Ign:31 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:00.1740833Z Get:32 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1097 kB]
+2026-12-10T11:19:00.1747735Z Get:33 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe Translation-en [254 kB]
+2026-12-10T11:19:00.1750509Z Get:34 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [88.5 kB]
+2026-12-10T11:19:00.1757829Z Ign:35 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:00.1758690Z Get:36 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse Translation-en [13.9 kB]
+2026-12-10T11:19:00.4628951Z Ign:7 https://archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:00.5890789Z Ign:8 https://archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:00.7095854Z Ign:9 https://archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:00.8299945Z Ign:10 https://archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:00.9503583Z Ign:11 https://archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:01.0708929Z Ign:14 https://archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:01.1913190Z Ign:18 https://archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:01.2598774Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:01.2605085Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:01.3118264Z Ign:21 https://archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:01.3637509Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:01.3643217Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:01.4323933Z Ign:23 https://archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:01.4676819Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:01.4692219Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:01.5530216Z Ign:24 https://archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:01.5711505Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:01.5718929Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:01.6735045Z Ign:26 https://archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:01.6747331Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:01.6753067Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:01.7796704Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:01.7803336Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:01.7938080Z Ign:28 https://archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:01.8835846Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:01.8847969Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:01.9145362Z Ign:31 https://archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:01.9872559Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:01.9877636Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:02.0349477Z Ign:35 https://archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:02.0909793Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:02.0915673Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:02.2027480Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:02.2033927Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:02.3100406Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:02.3161616Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:02.3541684Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:02.4163468Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:02.4169797Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:02.4365255Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:02.5200175Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:02.5204903Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:02.5571220Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:02.6235174Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:02.6240985Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:02.6776080Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:02.7980573Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:02.8744684Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:02.8745103Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:02.8751703Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:02.9185825Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:02.9794860Z Err:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:02.9795390Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:02.9801474Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:03.0389971Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:03.0831728Z Err:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:03.0832114Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.0839507Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:03.1593837Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:03.1867716Z Err:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:03.1868198Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.1874600Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:03.2798910Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:03.2904103Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:03.2904477Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.2918685Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:03.3972410Z Err:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:03.3972866Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.3978875Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:03.4003023Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:03.5010725Z Err:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:03.5011207Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.5017308Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:03.5207463Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:03.6051802Z Err:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:03.6052281Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.6058568Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:03.6413834Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:03.7094894Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:03.7095364Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.7101004Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:03.7619117Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:03.8131982Z Err:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:03.8132672Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.8149860Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:03.8822728Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:03.9170272Z Err:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:03.9170660Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:03.9175992Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:04.0029225Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:04.0206664Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:04.0207351Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:04.0660083Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:04.1235160Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:04.1238829Z Err:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:04.1239186Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:04.1246157Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:04.2276731Z Err:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:04.2277605Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:04.2283488Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:04.2439168Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:04.3312385Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:04.3327236Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:04.3644087Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:04.4475307Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:04.4480402Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:04.5511766Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:04.5516601Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:04.6454808Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:04.6568414Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:04.6574265Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:04.7658921Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:04.8862503Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:04.9069851Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:04.9074968Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:05.0068071Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:05.0104708Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:05.0110629Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:05.1144986Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:05.1150288Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:05.1272304Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:05.2181686Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:05.2186673Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:05.2478841Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:05.3219508Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:05.3224739Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:05.3682473Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:05.4258351Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:05.4264356Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:05.4890778Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:05.5295001Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:05.5300969Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:05.6095281Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:05.6340214Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:05.6346062Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:05.7300064Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:05.7376210Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:05.7381633Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:05.8414292Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:05.8419788Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:05.8503835Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:05.9541550Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:05.9541988Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:05.9548483Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:05.9708275Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:06.0762318Z Err:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:06.0762882Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.0914820Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:06.1182381Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:06.1960105Z Err:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:06.1960621Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.1966747Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:06.2120014Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:06.3160129Z Err:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:06.3160657Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.3166362Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:06.3323927Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:06.4375642Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:06.4376157Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.4382044Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:06.4532623Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:06.5570942Z Err:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:06.5571981Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.5577471Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:06.5735789Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:06.8206970Z Err:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:06.8207629Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.8213752Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:06.8546446Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:06.9584378Z Err:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:06.9584982Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:06.9590539Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:06.9750013Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:07.0789131Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:07.0789603Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.0795424Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:07.0964905Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:07.2009748Z Err:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:07.2010300Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.2016307Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:07.2171771Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:07.3217402Z Err:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:07.3218001Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.3223792Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:07.3378421Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:07.4470051Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:07.4470516Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.4476528Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:07.4582329Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:07.5641278Z Err:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:07.5641710Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.5648352Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:07.5786252Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:07.6845164Z Err:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:07.6845708Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:07.6852087Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:07.6989274Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:07.8056765Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:07.8062346Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:07.8195107Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:07.9234688Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:07.9240122Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:07.9398352Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:08.0439344Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:08.0602646Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:08.0862032Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:08.1648827Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:08.1655544Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:08.1808247Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:08.2859666Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:08.2864932Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:08.3011811Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:08.4061093Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:08.4066729Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:08.4216084Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:08.5255865Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:08.5260493Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:08.5422054Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:08.6475985Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:08.6481115Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:08.6629366Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:08.7670846Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:08.7677426Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:08.9443200Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:09.0650932Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:09.1857851Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:09.1937981Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:09.1943646Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:09.3034924Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:09.3041630Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:09.3061054Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:09.4072533Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:09.4078181Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:09.4267255Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:09.5112774Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:09.5118121Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:09.5471848Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:09.6150700Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:09.6156589Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:09.6676919Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:09.7219380Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:09.7220208Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:09.7882280Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:09.8261272Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:09.9087713Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:10.0293837Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:10.1556728Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:10.1557365Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:10.1557723Z Ign:14 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:10.2703647Z Ign:18 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:10.3907949Z Ign:21 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:10.5114600Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:10.6165202Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:10.6165649Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:10.6317415Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:10.7523074Z Ign:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:10.8775779Z Err:26 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:10.8776212Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:10.8776550Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:11.1548498Z Ign:31 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:11.2752866Z Ign:35 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:11.3855491Z Fetched 384 kB in 12s (33.2 kB/s)
+2026-12-10T11:19:13.0870693Z Reading package lists...
+2026-12-10T11:19:13.1035677Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:13.1036782Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-updates/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:13.1038051Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-backports/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:13.1039222Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-security/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:13.1040157Z E: Some index files failed to download. They have been ignored, or old ones used instead.
+2026-12-10T11:19:13.1057789Z + echo '::warning::apt-get update failed, retry 2/3'
+2026-12-10T11:19:13.1058057Z + sleep 10
+2026-12-10T11:19:13.1059951Z ##[warning]apt-get update failed, retry 2/3
+2026-12-10T11:19:23.1075141Z + for i in 1 2 3
+2026-12-10T11:19:23.1075519Z + sudo apt-get update -y
+2026-12-10T11:19:23.1851908Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-10T11:19:23.2198490Z Hit:2 http://azure.archive.ubuntu.com/ubuntu jammy InRelease
+2026-12-10T11:19:23.2226461Z Get:3 http://azure.archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+2026-12-10T11:19:23.2268941Z Get:4 http://azure.archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+2026-12-10T11:19:23.2280898Z Hit:6 https://packages.microsoft.com/ubuntu/22.04/prod jammy InRelease
+2026-12-10T11:19:23.2289279Z Get:5 http://azure.archive.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+2026-12-10T11:19:23.3128784Z Ign:7 http://azure.archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:23.3181656Z Ign:8 http://azure.archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:23.3185031Z Ign:9 http://azure.archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:23.3187797Z Ign:10 http://azure.archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:23.3863005Z Ign:11 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:23.3975159Z Get:12 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4087 kB]
+2026-12-10T11:19:23.4059625Z Get:13 http://azure.archive.ubuntu.com/ubuntu jammy-updates/main Translation-en [597 kB]
+2026-12-10T11:19:23.4171473Z Get:14 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [7045 kB]
+2026-12-10T11:19:23.4199557Z Ign:15 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:23.4214069Z Get:16 http://azure.archive.ubuntu.com/ubuntu jammy-updates/restricted Translation-en [1349 kB]
+2026-12-10T11:19:23.4220369Z Ign:17 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:23.4268178Z Get:18 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1328 kB]
+2026-12-10T11:19:23.4288461Z Get:19 http://azure.archive.ubuntu.com/ubuntu jammy-updates/universe Translation-en [341 kB]
+2026-12-10T11:19:23.4719506Z Ign:20 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:23.4720415Z Get:21 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [86.3 kB]
+2026-12-10T11:19:23.4721260Z Get:22 http://azure.archive.ubuntu.com/ubuntu jammy-updates/multiverse Translation-en [16.4 kB]
+2026-12-10T11:19:23.4728235Z Ign:23 http://azure.archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:23.4729093Z Ign:24 http://azure.archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:23.5949139Z Ign:25 http://azure.archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:23.6053828Z Get:26 http://azure.archive.ubuntu.com/ubuntu jammy-security/main amd64 Packages [3829 kB]
+2026-12-10T11:19:23.6068146Z Get:27 http://azure.archive.ubuntu.com/ubuntu jammy-security/main Translation-en [532 kB]
+2026-12-10T11:19:23.6073711Z Ign:28 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:23.6278511Z Get:29 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [6800 kB]
+2026-12-10T11:19:23.6287910Z Get:30 http://azure.archive.ubuntu.com/ubuntu jammy-security/restricted Translation-en [1303 kB]
+2026-12-10T11:19:23.6313750Z Get:31 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1097 kB]
+2026-12-10T11:19:23.6319492Z Ign:32 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:23.6326257Z Get:33 http://azure.archive.ubuntu.com/ubuntu jammy-security/universe Translation-en [254 kB]
+2026-12-10T11:19:23.6330841Z Ign:34 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:23.6333216Z Get:35 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [88.5 kB]
+2026-12-10T11:19:23.6334307Z Get:36 http://azure.archive.ubuntu.com/ubuntu jammy-security/multiverse Translation-en [13.9 kB]
+2026-12-10T11:19:23.6554682Z Ign:7 https://archive.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:23.7040920Z Ign:8 https://archive.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:23.7468920Z Ign:9 https://archive.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:23.7898389Z Ign:10 https://archive.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:23.8325864Z Ign:11 https://archive.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:23.8769168Z Ign:15 https://archive.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:23.9180509Z Ign:17 https://archive.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:23.9608162Z Ign:20 https://archive.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:24.0036404Z Ign:23 https://archive.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:24.0463012Z Ign:24 https://archive.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:24.0890538Z Ign:25 https://archive.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:24.1044230Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.1050643Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.1318059Z Ign:28 https://archive.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:24.1518193Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:24.1524682Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:24.1745917Z Ign:32 https://archive.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:24.1976421Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:24.1981672Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:24.2175183Z Ign:34 https://archive.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:24.2433406Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:24.2440277Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:24.2891074Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:24.2901236Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:24.3347246Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:24.3360556Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:24.3441674Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.3804899Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:24.3810310Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:24.3868142Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:24.4261921Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:24.4267471Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:24.4294347Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:24.4721660Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:24.4723560Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:24.4728017Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:24.5149772Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:24.5175611Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:24.5182695Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:24.5578551Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:24.5632136Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:24.6006500Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:24.6059730Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:24.6090973Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:24.6096766Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:24.6435416Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:24.6549775Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:24.6554018Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:24.6864309Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:24.7006207Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:24.7011316Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:24.7291978Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:24.7721783Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:24.8150310Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:24.8320602Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.8321132Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:24.8326082Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.8579492Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:24.8778303Z Err:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:24.8778857Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:24.8785184Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:24.9006119Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:24.9234896Z Err:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:24.9235422Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:24.9240640Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:24.9433973Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:24.9692249Z Err:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:24.9692859Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:24.9698993Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:24.9861367Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:25.0150242Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.0150807Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.0157599Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.0289519Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:25.0609086Z Err:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.0609644Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.0616428Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.0716314Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:25.1066926Z Err:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.1067646Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.1074076Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.1525406Z Err:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:25.1526275Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.1531252Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:25.1974581Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.1979873Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:25.1980437Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.1988976Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:25.2402296Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.2436836Z Err:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:25.2437569Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.2450216Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:25.2830080Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.2894578Z Err:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:25.2895475Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.2900847Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:25.3256722Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:25.3352465Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:25.3353084Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.3684522Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:25.3780916Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:25.4007914Z Err:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:25.4008461Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.4013850Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:25.4111843Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:25.4464767Z Err:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:25.4465619Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:25.4471811Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:25.4537490Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:25.4922196Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:25.4930101Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:25.4963063Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:25.5379869Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:25.5387715Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:25.5390946Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:25.5819258Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:25.5833312Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:25.5839540Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:25.6247853Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:25.6290902Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:25.6297501Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:25.6675365Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:25.7103360Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:25.7530953Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:25.7609790Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.7616015Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.8048302Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:25.8065106Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.8072433Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.8502902Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:25.8521537Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.8528414Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.8960082Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:25.8978071Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:25.8985494Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:25.9435621Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:25.9441095Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:25.9893521Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:25.9899206Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:26.0247838Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:26.0351602Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.0358938Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.0676366Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:26.0808032Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.0813877Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.1102990Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:26.1264526Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.1270759Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.1532049Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.1722207Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:26.1728968Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:26.1959962Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.2178704Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:26.2179180Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.2184805Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:26.2387376Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.2634269Z Err:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:26.2634971Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.2813746Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:26.3063800Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:26.3089255Z Err:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:26.3089767Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.3095710Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:26.3240343Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:26.3548245Z Err:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:26.3548704Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.3554087Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:26.3668961Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:26.4004721Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:26.4005151Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.4012031Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:26.4096549Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:26.4462819Z Err:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:26.4463294Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.4470676Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:26.4527029Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:26.4957235Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:26.5385011Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:26.5779981Z Err:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:26.5780455Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.5785542Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:26.6217044Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:26.6234925Z Err:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:26.6235369Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.6240822Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:26.6671388Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:26.6690885Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:26.6691296Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.6698673Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:26.7128375Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:26.7146926Z Err:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:26.7147530Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.7153897Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:26.7604301Z Err:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.7604703Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.7610828Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.8064018Z Err:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.8064468Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.8070269Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.8413937Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:26.8520118Z Err:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.8520620Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.8527463Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.8842791Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:26.8975649Z Err:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:26.8976112Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:26.8983939Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:26.9271251Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:26.9432843Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:26.9438171Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:26.9741800Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:26.9889571Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:26.9894347Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:27.0170147Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:27.0347304Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:27.0600896Z Ign:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:27.0782125Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:27.0803825Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:27.0808984Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:27.1029367Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:27.1264193Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:27.1268846Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:27.1460104Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:27.1723134Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:27.1729005Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:27.1889885Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:27.2180483Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:27.2185406Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:27.2317776Z Ign:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:27.2638433Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:27.2668141Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:27.2744563Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:27.3094567Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:27.3099925Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:27.3171359Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:27.3599772Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:27.4026812Z Ign:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:27.4408976Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:27.4413544Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:27.4845914Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:27.4864032Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:27.4870183Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:27.5302469Z Ign:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:27.5320838Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:27.5327020Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:27.5757841Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:27.5778488Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:27.5784302Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:27.6238594Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:27.6243475Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:27.6697398Z Err:7 https://security.ubuntu.com/ubuntu jammy/main arm64 Packages
+2026-12-10T11:19:27.6697762Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:27.7054884Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:27.7153821Z Ign:8 https://security.ubuntu.com/ubuntu jammy/restricted arm64 Packages
+2026-12-10T11:19:27.7484401Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:27.7612305Z Ign:9 https://security.ubuntu.com/ubuntu jammy/universe arm64 Packages
+2026-12-10T11:19:27.8071034Z Ign:10 https://security.ubuntu.com/ubuntu jammy/multiverse arm64 Packages
+2026-12-10T11:19:27.8754211Z Err:11 https://security.ubuntu.com/ubuntu jammy-updates/main arm64 Packages
+2026-12-10T11:19:27.8754631Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:27.8984128Z Ign:15 https://security.ubuntu.com/ubuntu jammy-updates/restricted arm64 Packages
+2026-12-10T11:19:27.9443132Z Ign:17 https://security.ubuntu.com/ubuntu jammy-updates/universe arm64 Packages
+2026-12-10T11:19:27.9901708Z Ign:20 https://security.ubuntu.com/ubuntu jammy-updates/multiverse arm64 Packages
+2026-12-10T11:19:28.0360184Z Err:23 https://security.ubuntu.com/ubuntu jammy-backports/main arm64 Packages
+2026-12-10T11:19:28.0360586Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:28.0818075Z Ign:24 https://security.ubuntu.com/ubuntu jammy-backports/universe arm64 Packages
+2026-12-10T11:19:28.1477386Z Err:25 https://security.ubuntu.com/ubuntu jammy-security/main arm64 Packages
+2026-12-10T11:19:28.1477781Z   404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:28.1733571Z Ign:28 https://security.ubuntu.com/ubuntu jammy-security/restricted arm64 Packages
+2026-12-10T11:19:28.3061940Z Ign:32 https://security.ubuntu.com/ubuntu jammy-security/universe arm64 Packages
+2026-12-10T11:19:28.3519631Z Ign:34 https://security.ubuntu.com/ubuntu jammy-security/multiverse arm64 Packages
+2026-12-10T11:19:28.4719898Z Fetched 384 kB in 5s (74.0 kB/s)
+2026-12-10T11:19:30.3089409Z Reading package lists...
+2026-12-10T11:19:30.3255465Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:30.3256607Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-updates/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:30.3257892Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-backports/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:30.3258998Z E: Failed to fetch https://security.ubuntu.com/ubuntu/dists/jammy-security/main/binary-arm64/Packages  404  Not Found [IP: 52.154.174.208 80]
+2026-12-10T11:19:30.3259989Z E: Some index files failed to download. They have been ignored, or old ones used instead.
+2026-12-10T11:19:30.3277290Z + echo '::warning::apt-get update failed, retry 3/3'
+2026-12-10T11:19:30.3278444Z ##[warning]apt-get update failed, retry 3/3
+2026-12-10T11:19:30.3280840Z + sleep 10
+2026-12-10T11:19:40.3293633Z + sudo apt-get install -y --no-install-recommends build-essential bc bison flex libssl-dev libssl-dev:arm64 libgnutls28-dev libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools liblz4-tool python3-pyelftools debhelper libelf-dev libdw-dev qemu-user-static qemu-utils debootstrap e2fsprogs dosfstools mtools parted fdisk wget curl unzip zip git rsync
+2026-12-10T11:19:40.3755324Z Reading package lists...
+2026-12-10T11:19:40.7802848Z Building dependency tree...
+2026-12-10T11:19:40.7813871Z Reading state information...
+2026-12-10T11:19:40.8050425Z Package libssl-dev:arm64 is not available, but is referred to by another package.
+2026-12-10T11:19:40.8051057Z This may mean that the package is missing, has been obsoleted, or
+2026-12-10T11:19:40.8051988Z is only available from another source
+2026-12-10T11:19:40.8052212Z 
+2026-12-10T11:19:40.8086555Z E: Package 'libssl-dev:arm64' has no installation candidate
+2026-12-10T11:19:40.8112346Z ##[error]Process completed with exit code 100.
+2026-12-10T11:19:40.8315154Z Post job cleanup.
+2026-12-10T11:19:40.9110232Z [command]/usr/bin/git version
+2026-12-10T11:19:40.9151534Z git version 2.56.1
+2026-12-10T11:19:40.9185253Z Temporarily overriding HOME='/home/runner/work/_temp/e5a0b97b-ac69-4f3e-bb05-4f047c1280b8' before making global git config changes
+2026-12-10T11:19:40.9186461Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-10T11:19:40.9190851Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/xiaomi5s_capricorn/xiaomi5s_capricorn
+2026-12-10T11:19:40.9235398Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-10T11:19:40.9277208Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-10T11:19:40.9546690Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-10T11:19:40.9574678Z http.https://github.com/.extraheader
+2026-12-10T11:19:40.9585330Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-10T11:19:40.9631740Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-10T11:19:40.9908024Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-10T11:19:40.9966698Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-10T11:19:41.0396393Z Cleaning up orphan processes
+2026-12-10T11:19:41.0730711Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

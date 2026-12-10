@@ -66,6 +66,15 @@ jobs:
           set -euxo pipefail
           sudo apt-get update -y
           sudo dpkg --add-architecture arm64
+          # 双架构源：amd64 走 ubuntu/，arm64 走 ubuntu-ports/（默认源 arm64 索引已 404）
+          sudo tee /etc/apt/sources.list > /dev/null <<EOF
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libssl-dev:arm64 libgnutls28-dev \
