@@ -159,7 +159,8 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（headers/image/libc-dev），rootfs 内 dpkg 安装
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" -j"$(nproc)"
+            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=gcc HOSTCXX=g++ \
+            HOSTCFLAGS="-idirafter /usr/include" -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
             "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true

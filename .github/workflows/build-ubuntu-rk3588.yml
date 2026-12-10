@@ -166,7 +166,8 @@ jobs:
           # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
           # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" -j"$(nproc)"
+            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=gcc HOSTCXX=g++ \
+            HOSTCFLAGS="-idirafter /usr/include" -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
             "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
