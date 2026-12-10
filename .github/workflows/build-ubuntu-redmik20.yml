@@ -196,7 +196,7 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p "$RUNNER_TEMP/firmware"
-          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/lib/firmware/." "$RUNNER_TEMP/firmware/"
+          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
           echo "firmware files: $(find "$RUNNER_TEMP/firmware" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
@@ -346,7 +346,8 @@ jobs:
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
           depmod -a "$KVER" || true
-          cp -a /tmp/firmware/. /lib/firmware/
+          cp -a /tmp/fwusr/lib/firmware/. /lib/firmware/
+          mkdir -p /usr/share && cp -a /tmp/fwusr/share/. /usr/share/ 2>/dev/null || true
 
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
@@ -492,11 +493,11 @@ jobs:
 
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
-            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
             # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）
             sudo cp "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/"
-            sudo cp -a "$RUNNER_TEMP/firmware/." "$MNT/tmp/firmware/"
+            sudo cp -a "$RUNNER_TEMP/fwusr/." "$MNT/tmp/fwusr/"
             # fastfetch 资产（root + pathpass2 账户登录自动显示）
             sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
             sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
@@ -507,7 +508,7 @@ jobs:
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-chroot.sh
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
             set +e; e2fsck -f -y root.img; rc=$?; set -e
