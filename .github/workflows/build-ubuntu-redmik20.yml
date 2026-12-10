@@ -435,6 +435,20 @@ jobs:
           if command -v snap >/dev/null 2>&1 || [ -d /snap ]; then
             echo "::error::snap is still present"; exit 1
           fi
+
+          echo "=========== fastfetch（root + pathpass2 账户）==========="
+          cp /tmp/fastfetch/fastfetch /usr/bin/fastfetch
+          chmod 755 /usr/bin/fastfetch
+          for home in /root "/home/$USER_NAME"; do
+            [ -d "$home" ] || continue
+            mkdir -p "$home/.config/fastfetch/ascii"
+            cp /tmp/fastfetch/config.jsonc "$home/.config/fastfetch/config.jsonc"
+            cp /tmp/fastfetch/ascii/ascii_1.txt "$home/.config/fastfetch/ascii/ascii_1.txt"
+            chown -R root:root "$home/.config/fastfetch"
+          done
+          grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
+          grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
+
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
           echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
@@ -485,12 +499,17 @@ jobs:
             # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）
             sudo cp "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/"
             sudo cp -a "$RUNNER_TEMP/firmware/." "$MNT/tmp/firmware/"
+            # fastfetch 资产（root + pathpass2 账户登录自动显示）
+            sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
             sudo chroot "$MNT" env \
               SUITE="$SUITE" KVER="$KVER" \
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-chroot.sh
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
             set +e; e2fsck -f -y root.img; rc=$?; set -e

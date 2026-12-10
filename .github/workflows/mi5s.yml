@@ -255,6 +255,28 @@ jobs:
             ls -l /usr/src/
           "
 
+      - name: Install fastfetch (root + pathpass2 accounts)
+        run: |
+          set -euxo pipefail
+          FF="$GITHUB_WORKSPACE/assets/fastfetch"
+          # 二进制 → /usr/bin
+          sudo cp "$FF/fastfetch" /mnt/chroot/usr/bin/fastfetch
+          sudo chmod 755 /mnt/chroot/usr/bin/fastfetch
+          # 配置同时装到 root 和 pathpass2 两个账户
+          for home in /mnt/chroot/root /mnt/chroot/home/pathpass2; do
+            [ -d "$home" ] || continue
+            sudo mkdir -p "$home/.config/fastfetch/ascii"
+            sudo cp "$FF/config.jsonc" "$home/.config/fastfetch/config.jsonc"
+            sudo cp "$FF/ascii/ascii_1.txt" "$home/.config/fastfetch/ascii/ascii_1.txt"
+            sudo chown -R root:root "$home/.config/fastfetch"
+          done
+          # 登录 shell 自动显示 fastfetch（/etc/profile + 系统 bashrc 双保险）
+          for rc in /mnt/chroot/etc/profile /mnt/chroot/etc/bash.bashrc; do
+            sudo grep -q 'fastfetch' "$rc" 2>/dev/null || \
+              echo '[ -x /usr/bin/fastfetch ] && fastfetch' | sudo tee -a "$rc" > /dev/null
+          done
+          sudo ls -l /mnt/chroot/usr/bin/fastfetch /mnt/chroot/root/.config/fastfetch/
+
       - name: Build boot image
         run: |
           cd /rootfs/
