@@ -237,7 +237,7 @@ jobs:
           set -euxo pipefail
           STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=ubuntu-sm7150-davinci-$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-sm7150-davinci" >> "$GITHUB_ENV"
 
           cleanup() {
             local rc=$?; set +e

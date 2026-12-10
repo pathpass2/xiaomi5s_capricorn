@@ -33,10 +33,6 @@ on:
         default: "true"
         type: choice
         options: ["true", "false"]
-      rootfs_url:
-        description: "rootfs 镜像 URL（.zip 解压 / .img 直接用）"
-        required: true
-        default: "https://github.com/pathpass2/xiaomi5s_capricorn/releases/download/ARM64_Ubuntu_RootFS/rootfs.zip"
 
 permissions:
   contents: write
@@ -66,7 +62,7 @@ jobs:
           echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-backports main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list
           sudo dpkg --add-architecture arm64
           sudo -E apt-get -qq update || true
-          sudo -E apt-get -qq install -y binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch
+          sudo -E apt-get -qq install -y binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch zip e2fsprogs qemu-utils
           sudo -E apt-get -qq autoremove --purge
           sudo -E apt-get -qq clean
           sudo timedatectl set-timezone "$TZ"
@@ -192,16 +188,79 @@ jobs:
           
           echo "status=success" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare Environment
+      - name: Build rootfs from Ubuntu 22.04 base
         run: |
+          set -euxo pipefail
+          MNT=/mnt/rootfs
+          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04-base-arm64.tar.gz"
+          wget -q "$BASE_URL" -O /tmp/ubuntu-base.tar.gz
+          qemu-img create -f raw /rootfs/root.img 2G
+          mkfs.ext4 -F -L ubuntu-rootfs /rootfs/root.img
+          sudo mkdir -p "$MNT"
+          sudo mount -o loop /rootfs/root.img "$MNT"
+          cleanup() {
+            local rc=$?
+            set +e
+            sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
+            sudo umount -R "$MNT" 2>/dev/null
+            if mountpoint -q "$MNT"; then
+              sleep 2
+              sudo fuser -km "$MNT" 2>/dev/null
+              sudo umount -R "$MNT"
+            fi
+            sudo sync
+            return $rc
+          }
+          trap cleanup EXIT
+          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+          sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+          sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+          sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
+          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
+          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-backports main restricted universe multiverse
+          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
+          # 铺覆盖层（设备端工具：power.sh / hkdm / buffyboard / grow-rootfs 等）
+          sudo cp -a "$GITHUB_WORKSPACE/mi5s/overlay/." "$MNT/"
+          sudo cp "$GITHUB_WORKSPACE/mi5s/scripts/configure-rootfs.sh" "$MNT/tmp/"
+          sudo chroot "$MNT" env \
+            USERNAME=pathpass2 \
+            LOCALE=zh_CN.UTF-8 \
+            EXTRA_LOCALE=en_US.UTF-8 \
+            TIMEZONE=Asia/Shanghai \
+            APT_MIRROR=mirrors.ustc.edu.cn \
+            USER_PASSWORD="${{ secrets.ROOTFS_PASSWORD || '1234' }}" \
+            /bin/bash /tmp/configure-rootfs.sh
+          sudo rm -f "$MNT/tmp/configure-rootfs.sh"
+          # 断言设备端工具就位
+          for f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard \
+                   /usr/local/sbin/grow-rootfs /etc/hkdm/config.d/power.toml \
+                   /etc/systemd/system/hkdm.service \
+                   /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf; do
+            [ -e "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
+          done
+          sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager hkdm grow-rootfs 2>/dev/null || true
+
+      - name: Finalize rootfs image
+        run: |
+          set -euxo pipefail
+          MNT=/mnt/rootfs
+          if mountpoint -q "$MNT"; then
+            echo "::error::镜像仍处于挂载状态，拒绝打包"
+            exit 1
+          fi
+          set +e; e2fsck -f -y /rootfs/root.img; rc=$?; set -e
+          [ "$rc" -lt 4 ] || { echo "::error::文件系统错误，拒绝打包"; exit 1; }
+          img2simg /rootfs/root.img /rootfs/rootfs.img
+          ls -lh /rootfs/rootfs.img
+
+      - name: Mount rootfs for chroot
+        run: |
+          set -euxo pipefail
           cd /rootfs
-          URL="${{ inputs.rootfs_url }}"
-          case "$URL" in
-            *.img) wget -O rootfs.img "$URL" ;;
-            *) wget -O root.zip "$URL" && unzip root.zip && sudo rm -f root.zip ;;
-          esac
           simg2img ./rootfs.img ./root.img
-          sudo rm -rf rootfs.img
           sudo mount root.img /mnt/chroot
           sudo mount --bind /proc /mnt/chroot/proc
           sudo mount --bind /dev /mnt/chroot/dev
@@ -210,7 +269,6 @@ jobs:
           sudo cp /etc/resolv.conf /mnt/chroot/etc/resolv.conf || true
           sudo rm -rf /mnt/chroot/tmp/linux-*.deb
           cp linux-* /mnt/chroot/tmp
-          # 将打包好的 modules.tar.gz 拷贝进 chroot
           sudo cp /workdir/modules.tar.gz /mnt/chroot/tmp/
           if [ "${{ inputs.add_firmware }}" == "true" ]; then
             sudo cp -rf --no-dereference ./firmware/* /mnt/chroot/lib/firmware/ || true
@@ -309,7 +367,7 @@ jobs:
         id: release_tag
         if: steps.compile.outputs.status == 'success' && !cancelled()
         run: |
-          echo "tag=ubuntu22.04_for_${{ inputs.device_code }}_$(date +'%Y%m%d-%H%M%S')" >> "$GITHUB_OUTPUT"
+          echo "tag=ubuntu22.04_for_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
 
       - name: Upload image to Release
         uses: ncipollo/release-action@main
@@ -318,13 +376,13 @@ jobs:
           tag: ${{ steps.release_tag.outputs.tag }}
           name: ${{ steps.release_tag.outputs.tag }}
           artifacts: /workdir/*
-          allowUpdates: false
+          allowUpdates: true
           makeLatest: true
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
             小米5s（capricorn）Ubuntu 22.04 服务器镜像：boot.img + rootfs.img。
 
             - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
-            - 基础 rootfs：Ubuntu 22.04 (jammy) — `${{ inputs.rootfs_url }}`
+            - rootfs：Ubuntu 22.04 (jammy) 底包（本 workflow 内构建，含设备端工具 overlay）
             - rootfs 已集成：fastfetch（root / pathpass2 两账户登录自动显示）、内核 deb 包（linux-headers / linux-image / linux-libc-dev，dpkg -i 手动更新）
             - 编译选项：CJKTTY 补丁 `${{ inputs.apply_cjktty_patch }}`、固件 `${{ inputs.add_firmware }}`、编译器 `${{ inputs.use_clang }}`

@@ -217,7 +217,7 @@ jobs:
           set -euxo pipefail
           STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=ubuntu-rk3588-evb4-$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-rk3588-evb4" >> "$GITHUB_ENV"
 
           cleanup() {
             local rc=$?; set +e
