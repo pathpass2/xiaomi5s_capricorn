@@ -151,6 +151,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+          # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
+          # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            bindeb-pkg KDEB_OPTIONS="-d" -j"$(nproc)"
+          mkdir -p "$RUNNER_TEMP/kernel-debs"
+          cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
+            "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
+          ls -lh "$RUNNER_TEMP/kernel-debs"
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
@@ -254,6 +262,15 @@ jobs:
             systemd-timesyncd zram-tools htop fdisk \
             cloud-guest-utils \
             build-essential git pkg-config libudev-dev
+
+          echo "=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）==========="
+          # 顺序参考 mi5s：先 libc-dev，再 image，最后 headers
+          dpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true
+          dpkg -i /tmp/debs/linux-image-*.deb 2>/dev/null || true
+          dpkg --configure -a || true
+          dpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true
+          dpkg --configure -a || true
+          ls -l /usr/src/ 2>/dev/null || true
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
@@ -432,8 +449,10 @@ jobs:
               | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
-            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+            # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）
+            sudo cp "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/"
             if [ -d "$GITHUB_WORKSPACE/rk3588/firmware" ]; then
               sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
             fi
@@ -453,7 +472,7 @@ jobs:
             echo "ROOTFS_KIB_${KEY}=$USED_KIB" >> "$GITHUB_ENV"
             echo "::notice::rootfs $VER used $((USED_KIB/1024)) MiB"
 
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/configure-chroot.sh"
             set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
             [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
             sudo umount -R "$MNT" 2>/dev/null || true
