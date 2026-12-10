@@ -65,8 +65,10 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get update -y
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
-            build-essential bc bison flex libssl-dev libgnutls28-dev \
+            build-essential bc bison flex libssl-dev libssl-dev:arm64 libgnutls28-dev \
             gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             debhelper libelf-dev libdw-dev \
             qemu-user-static binfmt-support qemu-utils \
