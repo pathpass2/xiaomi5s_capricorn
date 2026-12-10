@@ -601,6 +601,8 @@ jobs:
           OUT="$GITHUB_WORKSPACE/output"
           find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
           test -f "$OUT/MiniLoaderAll.bin" || cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
+          # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
+          cp -f "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
           cat > "$OUT/README.txt" <<EOF
@@ -641,6 +643,9 @@ jobs:
           artifacts: |
             ${{ github.workspace }}/output/3588-ubuntu24.04.img.part*
             ${{ github.workspace }}/output/3588-ubuntu26.04.img.part*
+            ${{ github.workspace }}/output/linux-headers-*.deb
+            ${{ github.workspace }}/output/linux-image-*.deb
+            ${{ github.workspace }}/output/linux-libc-dev-*.deb
             ${{ github.workspace }}/output/MiniLoaderAll.bin
             ${{ github.workspace }}/output/README.txt
           allowUpdates: true
@@ -662,6 +667,7 @@ jobs:
             **资产**
             - `3588-ubuntu24.04.img.part*`：Ubuntu 24.04 (noble) 完整镜像分卷
             - `3588-ubuntu26.04.img.part*`：Ubuntu 26.04 (resolute) 完整镜像分卷
+            - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包（dpkg -i 手动安装/更新，headers 供编译第三方模块）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
             - `README.txt`：合并与整盘刷机说明
 
@@ -670,3 +676,4 @@ jobs:
             **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
 
             GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 512MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
+            内核 deb：`linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`（dpkg -i 手动更新）
