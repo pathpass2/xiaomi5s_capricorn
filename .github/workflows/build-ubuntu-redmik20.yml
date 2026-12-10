@@ -68,6 +68,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libgnutls28-dev \
             gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
+            debhelper libelf-dev \
             qemu-user-static binfmt-support qemu-utils \
             android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
             wget curl unzip zip git rsync
@@ -145,6 +146,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+          # 参考小米5s：bindeb-pkg 产出正规 deb（headers/image/libc-dev），rootfs 内 dpkg 安装
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            bindeb-pkg KDEB_OPTIONS="-d" -j"$(nproc)"
+          mkdir -p "$RUNNER_TEMP/kernel-debs"
+          cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
+            "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
+          ls -lh "$RUNNER_TEMP/kernel-debs"
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
@@ -329,6 +337,14 @@ jobs:
           mkdir -p /etc/systemd/system/bluetooth.target.wants
           ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
 
+          echo "=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）==========="
+          dpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true
+          dpkg -i /tmp/debs/linux-image-*.deb 2>/dev/null || true
+          dpkg --configure -a || true
+          dpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true
+          dpkg --configure -a || true
+          ls -l /usr/src/ 2>/dev/null || true
+
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
           depmod -a "$KVER" || true
@@ -464,15 +480,17 @@ jobs:
 
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
-            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+            # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）
+            sudo cp "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/"
             sudo cp -a "$RUNNER_TEMP/firmware/." "$MNT/tmp/firmware/"
             sudo chroot "$MNT" env \
               SUITE="$SUITE" KVER="$KVER" \
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-chroot.sh
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
             set +e; e2fsck -f -y root.img; rc=$?; set -e
