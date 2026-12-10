@@ -34,9 +34,9 @@ on:
         type: choice
         options: ["true", "false"]
       rootfs_url:
-        description: "root.zip URL"
+        description: "rootfs 镜像 URL（.zip 解压 / .img 直接用）"
         required: true
-        default: "https://github.com/pathpass2/xiaomi5s_capricorn/releases/download/ARM64_Ubuntu_RootFS/rootfs.zip"
+        default: "https://github.com/pathpass2/xiaomi5s_capricorn/releases/download/ubuntu22.04_for_capricorn_20261106-120050/rootfs.img"
 
 permissions:
   contents: write
@@ -74,7 +74,7 @@ jobs:
           sudo chown $USER:$GROUPS /workdir /rootfs /rootfs/tmp_mkboot /mnt/chroot
           cp *.sh /rootfs/ || true
           cp boot.img /rootfs/ || true
-          cp -rf ./firmware /rootfs/ || true
+          cp -rf ./mi5s/firmware /rootfs/ || true
 
       - name: Download source code
         id: down
@@ -88,8 +88,8 @@ jobs:
       - name: Patch kernel
         id: patch
         run: |
-          cp capricorn_defconfig linux/arch/arm64/configs/${{ inputs.device_code }}_defconfig
-          cp patch/*.patch ./linux
+          cp mi5s/capricorn_defconfig linux/arch/arm64/configs/${{ inputs.device_code }}_defconfig
+          cp mi5s/patch/*.patch ./linux
           chmod +rw linux/arch/arm64/configs/${{ inputs.device_code }}_defconfig
           cd linux
           export CROSS_COMPILE=aarch64-linux-gnu-
@@ -195,9 +195,11 @@ jobs:
       - name: Prepare Environment
         run: |
           cd /rootfs
-          wget -O root.zip "${{ inputs.rootfs_url }}"
-          unzip root.zip
-          sudo rm -rf root.zip
+          URL="${{ inputs.rootfs_url }}"
+          case "$URL" in
+            *.img) wget -O rootfs.img "$URL" ;;
+            *) wget -O root.zip "$URL" && unzip root.zip && sudo rm -f root.zip ;;
+          esac
           simg2img ./rootfs.img ./root.img
           sudo rm -rf rootfs.img
           sudo mount root.img /mnt/chroot
@@ -320,5 +322,9 @@ jobs:
           makeLatest: true
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            This is boot.img and rootfs.img for ${{ inputs.device_code }}
-            Base rootfs: Ubuntu 22.04 (jammy) — ${{ inputs.rootfs_url }}
+            小米5s（capricorn）Ubuntu 22.04 服务器镜像：boot.img + rootfs.img。
+
+            - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
+            - 基础 rootfs：Ubuntu 22.04 (jammy) — `${{ inputs.rootfs_url }}`
+            - rootfs 已集成：fastfetch（root / pathpass2 两账户登录自动显示）、内核 deb 包（linux-headers / linux-image / linux-libc-dev，dpkg -i 手动更新）
+            - 编译选项：CJKTTY 补丁 `${{ inputs.apply_cjktty_patch }}`、固件 `${{ inputs.add_firmware }}`、编译器 `${{ inputs.use_clang }}`

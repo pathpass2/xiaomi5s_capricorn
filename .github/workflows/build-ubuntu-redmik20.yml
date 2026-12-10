@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
-      - name: Checkout this repo (contains k20-assets)
+      - name: Checkout this repo (contains board assets)
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -206,12 +206,12 @@ jobs:
           set -euxo pipefail
           BUILD="$RUNNER_TEMP/bootbuild"
           mkdir -p "$BUILD/boot/efi/boot" "$BUILD/boot/dtbs/qcom" "$BUILD/boot/loader/entries"
-          cp "$GITHUB_WORKSPACE/k20-assets/bootaa64.efi" "$BUILD/boot/efi/boot/"
+          cp "$GITHUB_WORKSPACE/sm7150/bootaa64.efi" "$BUILD/boot/efi/boot/"
           cp "$KERNEL_SRC/arch/arm64/boot/vmlinuz.efi" "$BUILD/boot/linux.efi"
           gzip -c "$KERNEL_SRC/arch/arm64/boot/Image" > "$BUILD/boot/vmlinuz"
           cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-visionox.dtb" "$BUILD/boot/dtbs/qcom/"
           cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-samsung.dtb" "$BUILD/boot/dtbs/qcom/"
-          cp "$GITHUB_WORKSPACE/k20-assets/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
+          cp "$GITHUB_WORKSPACE/sm7150/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
