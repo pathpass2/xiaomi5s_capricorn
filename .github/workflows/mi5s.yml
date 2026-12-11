@@ -238,15 +238,6 @@ jobs:
             # 铺覆盖层（配置沿用 22.04：power.sh / hkdm / buffyboard / grow-rootfs 等设备端工具）
             sudo cp -a "$GITHUB_WORKSPACE/mi5s/overlay/." "$MNT/"
             sudo cp "$GITHUB_WORKSPACE/mi5s/scripts/configure-rootfs.sh" "$MNT/tmp/"
-            sudo cp /workdir/linux-*.deb "$MNT/tmp/" 2>/dev/null || true
-            sudo cp /workdir/modules.tar.gz "$MNT/tmp/" 2>/dev/null || true
-            if [ "${{ inputs.add_firmware }}" == "true" ]; then
-              sudo cp -a "$GITHUB_WORKSPACE/mi5s/firmware/." "$MNT/lib/firmware/" 2>/dev/null || true
-            fi
-            sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
-            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
-            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
-            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
 
             sudo chroot "$MNT" env \
               SUITE="$SUITE" \
@@ -257,6 +248,16 @@ jobs:
               APT_MIRROR=mirrors.ustc.edu.cn \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-rootfs.sh
+            # configure-rootfs.sh 末尾会 rm -rf /tmp/*，故 deb/modules/fastfetch 必须在其后拷贝
+            sudo cp /workdir/linux-*.deb "$MNT/tmp/" 2>/dev/null || true
+            sudo cp /workdir/modules.tar.gz "$MNT/tmp/" 2>/dev/null || true
+            if [ "${{ inputs.add_firmware }}" == "true" ]; then
+              sudo cp -a "$GITHUB_WORKSPACE/mi5s/firmware/." "$MNT/lib/firmware/" 2>/dev/null || true
+            fi
+            sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
 
             # chroot 内装内核 deb + fastfetch（同 22.04 流程）
             sudo chroot "$MNT" /bin/bash -c "
