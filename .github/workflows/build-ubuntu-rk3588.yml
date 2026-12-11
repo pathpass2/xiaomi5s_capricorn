@@ -623,7 +623,8 @@ jobs:
           find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
           test -f "$OUT/MiniLoaderAll.bin" || cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
           # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
-          cp -f "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
+          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
           cat > "$OUT/README.txt" <<EOF
