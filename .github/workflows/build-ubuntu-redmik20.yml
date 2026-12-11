@@ -158,6 +158,9 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（headers/image/libc-dev），rootfs 内 dpkg 安装
+          # fixdep（host 工具）找不到 sys/types.h：环境变量兜底（makefile 覆盖不掉）
+          export C_INCLUDE_PATH=/usr/include
+          export CXX_INCLUDE_PATH=/usr/include
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             bindeb-pkg KDEB_OPTIONS="-d" \
             HOSTCC="gcc -idirafter /usr/include" HOSTCXX="g++ -idirafter /usr/include" \
