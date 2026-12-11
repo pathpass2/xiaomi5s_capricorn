@@ -277,7 +277,7 @@ jobs:
           sudo mount --bind /sys /mnt/chroot/sys
           sudo cp /etc/resolv.conf /mnt/chroot/etc/resolv.conf || true
           sudo rm -rf /mnt/chroot/tmp/linux-*.deb
-          cp linux-* /mnt/chroot/tmp
+          cp /workdir/linux-*.deb /mnt/chroot/tmp/
           sudo cp /workdir/modules.tar.gz /mnt/chroot/tmp/
           if [ "${{ inputs.add_firmware }}" == "true" ]; then
             sudo cp -rf --no-dereference ./firmware/* /mnt/chroot/lib/firmware/ || true

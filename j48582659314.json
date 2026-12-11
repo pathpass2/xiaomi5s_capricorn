@@ -1,0 +1,161 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 149280381134,
+      "run_id": 48582659314,
+      "workflow_name": "Build Ubuntu Server — RK3588 EVB4-LP4-V10 [完整镜像]",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48582659314",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOVgygJc8AAAAiwc3Yzg",
+      "head_sha": "e060a1059603684af404ed45128350388d2b8bc9",
+      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149280381134",
+      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48582659314/job/149280381134",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-10T15:37:28Z",
+      "started_at": "2026-12-10T15:37:30Z",
+      "completed_at": "2026-12-10T17:12:36Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-10T15:37:31Z",
+          "completed_at": "2026-12-10T15:37:32Z"
+        },
+        {
+          "name": "Checkout this repo (contains rk3588 assets)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-10T15:37:32Z",
+          "completed_at": "2026-12-10T15:37:57Z"
+        },
+        {
+          "name": "Install host dependencies",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-10T15:37:57Z",
+          "completed_at": "2026-12-10T15:39:46Z"
+        },
+        {
+          "name": "Ensure aarch64 binfmt handler",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-10T15:39:46Z",
+          "completed_at": "2026-12-10T15:39:46Z"
+        },
+        {
+          "name": "Resolve refs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-10T15:39:46Z",
+          "completed_at": "2026-12-10T15:39:46Z"
+        },
+        {
+          "name": "Clone mainline kernel source",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-10T15:39:46Z",
+          "completed_at": "2026-12-10T15:40:35Z"
+        },
+        {
+          "name": "Configure and build kernel (vmlinux / Image / dtbs / modules)",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 7,
+          "started_at": "2026-12-10T15:40:35Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Clone U-Boot source",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Build U-Boot (u-boot.itb + idbloader.img)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 9,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Stage boot kernel artifacts (Image + dtb)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Build rootfs for both Ubuntu versions (24.04 + 26.04)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 11,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Assemble full disk images (idbloader + u-boot + boot + rootfs)",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Verify and package release assets",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 13,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Upload release",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 14,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Post Checkout this repo (contains rk3588 assets)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-10T17:12:26Z",
+          "completed_at": "2026-12-10T17:12:26Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149280381134",
+      "labels": [
+        "ubuntu-22.04"
+      ],
+      "runner_id": 1000000957,
+      "runner_name": "GitHub Actions 1000000957",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

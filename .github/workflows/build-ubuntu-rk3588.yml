@@ -170,8 +170,9 @@ jobs:
           cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
              "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=gcc HOSTCXX=g++ \
-            HOSTCFLAGS="-idirafter /usr/include" -j"$(nproc)"
+            bindeb-pkg KDEB_OPTIONS="-d" \
+            HOSTCC="gcc -idirafter /usr/include" HOSTCXX="g++ -idirafter /usr/include" \
+            -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
             "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
