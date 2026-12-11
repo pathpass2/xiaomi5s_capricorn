@@ -208,7 +208,7 @@ jobs:
           for VER in 24.04 26.04; do
             case "$VER" in
               24.04) SUITE=noble ;;
-              26.04) SUITE=questing ;;
+              26.04) SUITE=resolute ;;
             esac
             echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
 
