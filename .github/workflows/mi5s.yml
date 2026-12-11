@@ -249,6 +249,7 @@ jobs:
             sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
 
             sudo chroot "$MNT" env \
+              SUITE="$SUITE" \
               USERNAME=pathpass2 \
               LOCALE=zh_CN.UTF-8 \
               EXTRA_LOCALE=en_US.UTF-8 \

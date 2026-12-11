@@ -21,10 +21,10 @@ echo "=============== 强制配置源和 DNS ==============="
 
 # 写入强制覆盖的源（使用 http 防止 UB Base 缺少 ca-certificates 报错）
 cat > /etc/apt/sources.list <<EOF
-deb http://${APT_MIRROR}/ubuntu-ports/ jammy main restricted universe multiverse
-deb http://${APT_MIRROR}/ubuntu-ports/ jammy-updates main restricted universe multiverse
-deb http://${APT_MIRROR}/ubuntu-ports/ jammy-backports main restricted universe multiverse
-deb http://${APT_MIRROR}/ubuntu-ports/ jammy-security main restricted universe multiverse
+deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE:-jammy} main restricted universe multiverse
+deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE:-jammy}-updates main restricted universe multiverse
+deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE:-jammy}-backports main restricted universe multiverse
+deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE:-jammy}-security main restricted universe multiverse
 EOF
 
 # 强制覆盖 DNS，解决可能存在的解析失败问题
