@@ -525,8 +525,9 @@ jobs:
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-chroot.sh
-            # buffyboard 虚拟键盘开机自启（非图形界面触屏输入；uinput 由 modules-load 加载）
-            sudo chroot "$MNT" systemctl enable buffyboard.service 2>/dev/null || true
+            # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
+            # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
+            sudo chroot "$MNT" systemctl enable kb-toggle.service 2>/dev/null || true
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
