@@ -551,7 +551,14 @@ jobs:
                 gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
                   [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
               fi
-              [ -n "$COMP" ] || { echo "::error::compressed rootfs $VER still >= 2GiB"; exit 1; }
+              if [ -z "$COMP" ]; then
+                # xz/gzip 仍超 2GiB：分卷 zip（每卷 < 2GiB，设备端 unzip 自动合并）
+                echo "::notice::xz/gzip still >= 2GiB, split-volume zip"
+                rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
+                      "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
+                zip -9 -s 1900m "${ROOTFS_RAW}.zip" "$ROOTFS_RAW" && COMP="${ROOTFS_RAW}.zip"
+              fi
+              [ -n "$COMP" ] || { echo "::error::rootfs $VER 无法压到 2GiB 以下"; exit 1; }
               rm -f "$ROOTFS_RAW"
               ROOTFS_FILE="$(basename "$COMP")"
             fi

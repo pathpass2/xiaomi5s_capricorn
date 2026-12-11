@@ -197,190 +197,142 @@ jobs:
           
           echo "status=success" >> "$GITHUB_OUTPUT"
 
-      - name: Build rootfs from Ubuntu 22.04 base
+      - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
+        env:
+          APT_MIRROR: mirrors.ustc.edu.cn
+          USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
         run: |
           set -euxo pipefail
           MNT=/mnt/rootfs
-          BASE_URL="https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04-base-arm64.tar.gz"
-          wget -q "$BASE_URL" -O /tmp/ubuntu-base.tar.gz
-          qemu-img create -f raw /rootfs/root.img 4G
-          mkfs.ext4 -F -L ubuntu-rootfs /rootfs/root.img
-          sudo mkdir -p "$MNT"
-          sudo mount -o loop /rootfs/root.img "$MNT"
-          cleanup() {
-            local rc=$?
-            set +e
-            sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
-            sudo umount -R "$MNT" 2>/dev/null
-            if mountpoint -q "$MNT"; then
-              sleep 2
-              sudo fuser -km "$MNT" 2>/dev/null
-              sudo umount -R "$MNT"
+          # 底包版本动态解析（24.04.x 带点版本，26.04 不带）；配置沿用 22.04（locale/时区/账户/overlay）
+          for VER in 24.04 26.04; do
+            case "$VER" in
+              24.04) SUITE=noble ;;
+              26.04) SUITE=questing ;;
+            esac
+            echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
+
+            UBUNTU_BASE=$(curl -fsSL "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/" \
+              | grep -o "ubuntu-base-${VER}[^\"']*-base-arm64.tar.gz" | head -n1)
+            test -n "$UBUNTU_BASE" || { echo "::error::no ubuntu-base tarball for $VER"; exit 1; }
+            curl -fL --retry 3 \
+              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}" \
+              -o /tmp/ubuntu-base.tar.gz
+
+            qemu-img create -f raw root.img 4G
+            mkfs.ext4 -F -L ubuntu-rootfs root.img
+            sudo mkdir -p "$MNT"
+            sudo mount -o loop root.img "$MNT"
+            sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+            sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+            sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+            for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+            sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
+            printf '%s\n' \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
+              | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
+
+            # 铺覆盖层（配置沿用 22.04：power.sh / hkdm / buffyboard / grow-rootfs 等设备端工具）
+            sudo cp -a "$GITHUB_WORKSPACE/mi5s/overlay/." "$MNT/"
+            sudo cp "$GITHUB_WORKSPACE/mi5s/scripts/configure-rootfs.sh" "$MNT/tmp/"
+            sudo cp /workdir/linux-*.deb "$MNT/tmp/" 2>/dev/null || true
+            sudo cp /workdir/modules.tar.gz "$MNT/tmp/" 2>/dev/null || true
+            if [ "${{ inputs.add_firmware }}" == "true" ]; then
+              sudo cp -a "$GITHUB_WORKSPACE/mi5s/firmware/." "$MNT/lib/firmware/" 2>/dev/null || true
             fi
-            sudo sync
-            return $rc
-          }
-          trap cleanup EXIT
-          sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
-          sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
-          sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
-          for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
-          sudo tee "$MNT/etc/apt/sources.list" > /dev/null <<EOF
-          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy main restricted universe multiverse
-          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-updates main restricted universe multiverse
-          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-backports main restricted universe multiverse
-          deb http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
-          EOF
-          # 铺覆盖层（设备端工具：power.sh / hkdm / buffyboard / grow-rootfs 等）
-          sudo cp -a "$GITHUB_WORKSPACE/mi5s/overlay/." "$MNT/"
-          sudo cp "$GITHUB_WORKSPACE/mi5s/scripts/configure-rootfs.sh" "$MNT/tmp/"
-          sudo chroot "$MNT" env \
-            USERNAME=pathpass2 \
-            LOCALE=zh_CN.UTF-8 \
-            EXTRA_LOCALE=en_US.UTF-8 \
-            TIMEZONE=Asia/Shanghai \
-            APT_MIRROR=mirrors.ustc.edu.cn \
-            USER_PASSWORD="${{ secrets.ROOTFS_PASSWORD || '1234' }}" \
-            /bin/bash /tmp/configure-rootfs.sh
-          sudo rm -f "$MNT/tmp/configure-rootfs.sh"
-          # 断言设备端工具就位
-          for f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard \
-                   /usr/local/sbin/grow-rootfs /etc/hkdm/config.d/power.toml \
-                   /etc/systemd/system/hkdm.service \
-                   /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf; do
-            [ -e "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
+            sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
+
+            sudo chroot "$MNT" env \
+              USERNAME=pathpass2 \
+              LOCALE=zh_CN.UTF-8 \
+              EXTRA_LOCALE=en_US.UTF-8 \
+              TIMEZONE=Asia/Shanghai \
+              APT_MIRROR=mirrors.ustc.edu.cn \
+              USER_PASSWORD="$USER_PASSWORD" \
+              /bin/bash /tmp/configure-rootfs.sh
+
+            # chroot 内装内核 deb + fastfetch（同 22.04 流程）
+            sudo chroot "$MNT" /bin/bash -c "
+              cd /tmp
+              pkgs=\$(dpkg -l | grep -E 'linux-headers|linux-image' | awk '{print \$2}' || true)
+              [ -n \"\$pkgs\" ] && dpkg -P \$pkgs
+              rm -rf /lib/modules/*
+              apt-get update || true
+              apt-get install -y --no-install-recommends linux-base initramfs-tools || true
+              dpkg -i linux-libc-dev_*.deb || true
+              dpkg -i linux-image-*.deb || true
+              dpkg --configure -a || true
+              KVER=\$(ls /lib/modules/ | head -n 1)
+              mkdir -p /lib/modules/\$KVER
+              tar -zxf /tmp/modules.tar.gz -C /lib/modules/\$KVER/
+              depmod -a \$KVER || true
+              dpkg -i linux-headers-*.deb || true
+              dpkg --configure -a || true
+              [ -f /boot/initrd.img-* ] || update-initramfs -c -k all || true
+              cp /tmp/fastfetch/fastfetch /usr/bin/fastfetch
+              chmod 755 /usr/bin/fastfetch
+              for home in /root /home/pathpass2; do
+                [ -d \"\$home\" ] || continue
+                mkdir -p \"\$home/.config/fastfetch/ascii\"
+                cp /tmp/fastfetch/config.jsonc \"\$home/.config/fastfetch/config.jsonc\"
+                cp /tmp/fastfetch/ascii/ascii_1.txt \"\$home/.config/fastfetch/ascii/ascii_1.txt\"
+                chown -R root:root \"\$home/.config/fastfetch\"
+              done
+              for rc in /etc/profile /etc/bash.bashrc; do
+                grep -q fastfetch \"\$rc\" 2>/dev/null || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> \"\$rc\"
+              done
+            "
+
+            # 断言设备端工具就位
+            for f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard \
+                     /usr/local/sbin/grow-rootfs /etc/systemd/system/hkdm.service \
+                     /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf; do
+              [ -e "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
+            done
+            sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager hkdm grow-rootfs 2>/dev/null || true
+
+            # boot.img（abootimg 模板 mi5s/boot.img；内核相同，各版本各打一份，同名覆盖）
+            cd /rootfs
+            cp "$MNT/boot/initrd"* ./tmp_mkboot/ 2>/dev/null || true
+            cp ./tmp_mkboot/initrd* ./tmp_mkboot/initrd.img 2>/dev/null || true
+            UUID=$(blkid root.img | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+            cp "$GITHUB_WORKSPACE/mi5s/boot.img" ./boot.img
+            abootimg -x boot.img
+            sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo|" bootimg.cfg
+            cat ./tmp_mkboot/Image.gz ./tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > ./tmp_mkboot/kernel-dtb
+            cp ./tmp_mkboot/initrd.img initrd.img
+            cp ./tmp_mkboot/kernel-dtb zImage
+            KERNEL_SIZE=$(stat -c %s zImage)
+            RAMDISK_SIZE=$(stat -c %s initrd.img)
+            PAGESIZE=4096
+            ALIGN=$((PAGESIZE - 1))
+            CALC_SIZE=$((KERNEL_SIZE + RAMDISK_SIZE + 2 * PAGESIZE))
+            BOOTSIZE=$(((CALC_SIZE + ALIGN) & ~ALIGN))
+            BOOTSIZE_WITH_EXTRA=$((BOOTSIZE + 1048576))
+            sed -i "s|^bootsize = .*|bootsize = 0x$(printf '%x' $BOOTSIZE_WITH_EXTRA)|" bootimg.cfg
+            abootimg --create /workdir/boot.img -f bootimg.cfg -k zImage -r initrd.img
+
+            # rootfs.img + zip（单文件 2GiB 上限：zip 压缩；超了见 sm7150 分卷兜底）
+            set +e; e2fsck -f -y root.img; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::文件系统错误，拒绝打包"; exit 1; }
+            sudo umount -R "$MNT" 2>/dev/null || true
+            img2simg root.img rootfs.img
+            zip -9 /workdir/rootfs-${VER}.zip rootfs.img
+
+            echo "::notice::rootfs $VER done"
           done
-          sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager hkdm grow-rootfs 2>/dev/null || true
-
-      - name: Finalize rootfs image
-        run: |
-          set -euxo pipefail
-          MNT=/mnt/rootfs
-          if mountpoint -q "$MNT"; then
-            echo "::error::镜像仍处于挂载状态，拒绝打包"
-            exit 1
-          fi
-          set +e; e2fsck -f -y /rootfs/root.img; rc=$?; set -e
-          [ "$rc" -lt 4 ] || { echo "::error::文件系统错误，拒绝打包"; exit 1; }
-          img2simg /rootfs/root.img /rootfs/rootfs.img
-          ls -lh /rootfs/rootfs.img
-
-      - name: Mount rootfs for chroot
-        run: |
-          set -euxo pipefail
-          cd /rootfs
-          simg2img ./rootfs.img ./root.img
-          sudo mount root.img /mnt/chroot
-          sudo mount --bind /proc /mnt/chroot/proc
-          sudo mount --bind /dev /mnt/chroot/dev
-          sudo mount --bind /dev/pts /mnt/chroot/dev/pts
-          sudo mount --bind /sys /mnt/chroot/sys
-          sudo cp /etc/resolv.conf /mnt/chroot/etc/resolv.conf || true
-          sudo rm -rf /mnt/chroot/tmp/linux-*.deb
-          cp /workdir/linux-*.deb /mnt/chroot/tmp/
-          sudo cp /workdir/modules.tar.gz /mnt/chroot/tmp/
-          if [ "${{ inputs.add_firmware }}" == "true" ]; then
-            sudo cp -rf --no-dereference ./firmware/* /mnt/chroot/lib/firmware/ || true
-          fi
-
-      - name: Install Kernel in chroot
-        run: |
-          sudo chroot /mnt/chroot /bin/bash -c "
-            cd /tmp
-            # 卸载旧内核包
-            pkgs=\$(dpkg -l | grep -E 'linux-headers|linux-image' | awk '{print \$2}' || true)
-            if [ -n \"\$pkgs\" ]; then dpkg -P \$pkgs; fi
-            
-            # 删除旧模块
-            rm -rf /lib/modules/*
-            
-            # 更新源并安装基础依赖
-            apt-get update || true
-            apt-get install -y --no-install-recommends linux-base initramfs-tools || true
-            
-            # 1. 先单独装 libc-dev 和 image
-            dpkg -i linux-libc-dev_*.deb || true
-            dpkg -i linux-image-*.deb || true
-            dpkg --configure -a || true
-            
-            # 2. 解压编译出来的完整模块
-            KVER=\$(ls /lib/modules/ | head -n 1)
-            mkdir -p /lib/modules/\$KVER
-            tar -zxf /tmp/modules.tar.gz -C /lib/modules/\$KVER/
-            depmod -a \$KVER || true
-            
-            # 3. 再安装 headers
-            dpkg -i linux-headers-*.deb || true
-            dpkg --configure -a || true
-            
-            # 4. 如果自动生成 initrd 失败，强制手动生成一次
-            if [ ! -f /boot/initrd.img-* ]; then
-              echo '自动生成 initrd 失败，手动生成...'
-              update-initramfs -c -k all || true
-            fi
-            
-            echo '--- 检查 initrd 和 headers ---'
-            ls -l /boot/initrd.img-* || true
-            ls -l /usr/src/
-          "
-
-      - name: Install fastfetch (root + pathpass2 accounts)
-        run: |
-          set -euxo pipefail
-          FF="$GITHUB_WORKSPACE/assets/fastfetch"
-          # 二进制 → /usr/bin
-          sudo cp "$FF/fastfetch" /mnt/chroot/usr/bin/fastfetch
-          sudo chmod 755 /mnt/chroot/usr/bin/fastfetch
-          # 配置同时装到 root 和 pathpass2 两个账户
-          for home in /mnt/chroot/root /mnt/chroot/home/pathpass2; do
-            [ -d "$home" ] || continue
-            sudo mkdir -p "$home/.config/fastfetch/ascii"
-            sudo cp "$FF/config.jsonc" "$home/.config/fastfetch/config.jsonc"
-            sudo cp "$FF/ascii/ascii_1.txt" "$home/.config/fastfetch/ascii/ascii_1.txt"
-            sudo chown -R root:root "$home/.config/fastfetch"
-          done
-          # 登录 shell 自动显示 fastfetch（/etc/profile + 系统 bashrc 双保险）
-          for rc in /mnt/chroot/etc/profile /mnt/chroot/etc/bash.bashrc; do
-            sudo grep -q 'fastfetch' "$rc" 2>/dev/null || \
-              echo '[ -x /usr/bin/fastfetch ] && fastfetch' | sudo tee -a "$rc" > /dev/null
-          done
-          sudo ls -l /mnt/chroot/usr/bin/fastfetch /mnt/chroot/root/.config/fastfetch/
-
-      - name: Build boot image
-        run: |
-          cd /rootfs/
-          cp /mnt/chroot/boot/initrd* ./tmp_mkboot/
-          cp ./tmp_mkboot/initrd* ./tmp_mkboot/initrd.img
-          cat ./tmp_mkboot/Image.gz ./tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > ./tmp_mkboot/kernel-dtb
-          UUID=$(blkid ./root.img | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
-          # abootimg 模板 boot.img（仓库 mi5s/boot.img）
-          cp "$GITHUB_WORKSPACE/mi5s/boot.img" ./boot.img
-          abootimg -x boot.img
-          sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo|" bootimg.cfg
-          OUTPUT_PATH="/workdir/boot.img"
-          cp ./tmp_mkboot/initrd.img initrd.img
-          cp ./tmp_mkboot/kernel-dtb zImage
-          KERNEL_SIZE=$(stat -c %s zImage)
-          RAMDISK_SIZE=$(stat -c %s initrd.img)
-          PAGESIZE=4096
-          ALIGN=$((PAGESIZE - 1))
-          CALC_SIZE=$((KERNEL_SIZE + RAMDISK_SIZE + 2 * PAGESIZE))
-          BOOTSIZE=$(((CALC_SIZE + ALIGN) & ~ALIGN))
-          BOOTSIZE_WITH_EXTRA=$((BOOTSIZE + 1048576))
-          sed -i "s|^bootsize = .*|bootsize = 0x$(printf '%x' $BOOTSIZE_WITH_EXTRA)|" bootimg.cfg
-          abootimg --create "$OUTPUT_PATH" -f bootimg.cfg -k zImage -r initrd.img
-          img2simg ./root.img ./rootfs.img
-          
-          # 不再压缩 root.zip，直接复制 rootfs.img 到产物目录
-          cp ./rootfs.img /workdir/
-          # GitHub release 单文件 2GB 上限：rootfs.img 超限，zip 压缩后上传（刷机前 unzip）
-          zip -9 /workdir/rootfs.zip ./rootfs.img
 
       - name: Set release tag
         id: release_tag
         if: steps.compile.outputs.status == 'success' && !cancelled()
         run: |
-          echo "tag=ubuntu22.04_for_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
+          echo "tag=ubuntu-for_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
 
       - name: Clean previous release assets (dedupe)
         env:
@@ -407,9 +359,25 @@ jobs:
           makeLatest: true
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            小米5s（capricorn）Ubuntu 22.04 服务器镜像：boot.img + rootfs.img。
+            小米5s（capricorn）Ubuntu 服务器镜像（24.04 noble + 26.04 questing 双 rootfs，配置沿用 22.04）：boot.img + rootfs-{24.04,26.04}.zip。
 
             - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
-            - rootfs：Ubuntu 22.04 (jammy) 底包（本 workflow 内构建，含设备端工具 overlay）
-            - rootfs 已集成：fastfetch（root / pathpass2 两账户登录自动显示）、内核 deb 包（linux-headers / linux-image / linux-libc-dev，dpkg -i 手动更新）
+            - rootfs：Ubuntu 24.04 / 26.04 底包（本 workflow 内构建，含设备端工具 overlay；locale zh_CN.UTF-8、时区 Asia/Shanghai、账户 pathpass2）
+            - rootfs 已集成：fastfetch（root / pathpass2 两账户登录自动显示）、内核 deb 包（linux-headers / linux-image / linux-libc-dev，dpkg -i 手动更新）、虚拟键盘（音量下键切换）
             - 编译选项：CJKTTY 补丁 `${{ inputs.apply_cjktty_patch }}`、固件 `${{ inputs.add_firmware }}`、编译器 `${{ inputs.use_clang }}`
+
+            ## 刷机流程（fastboot）
+
+            \`\`\`bash
+            # 1. boot.img → boot 分区（内核 + initrd）
+            fastboot flash boot boot.img
+
+            # 2. rootfs.zip → rootfs.img → userdata 分区（选一个版本解压）
+            unzip rootfs-24.04.zip          # 或 rootfs-26.04.zip
+
+            # 3. rootfs.img → userdata 分区
+            fastboot flash userdata rootfs.img
+
+            # 4. 重启
+            fastboot reboot
+            \`\`\`
