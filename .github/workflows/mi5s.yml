@@ -353,6 +353,8 @@ jobs:
           cp ./tmp_mkboot/initrd* ./tmp_mkboot/initrd.img
           cat ./tmp_mkboot/Image.gz ./tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > ./tmp_mkboot/kernel-dtb
           UUID=$(blkid ./root.img | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+          # abootimg 模板 boot.img（仓库 mi5s/boot.img）
+          cp "$GITHUB_WORKSPACE/mi5s/boot.img" ./boot.img
           abootimg -x boot.img
           sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo|" bootimg.cfg
           OUTPUT_PATH="/workdir/boot.img"

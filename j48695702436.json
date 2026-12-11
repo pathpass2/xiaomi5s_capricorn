@@ -1,0 +1,161 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 149682161876,
+      "run_id": 48695702436,
+      "workflow_name": "Build Ubuntu Server — Xiaomi Mi 5s (capricorn) & MSM8996",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/runs/48695702436",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOVgygJc8AAAAi2cCI1A",
+      "head_sha": "51436aba06cb2a3929cca56db433790d373f0157",
+      "url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/actions/jobs/149682161876",
+      "html_url": "https://github.com/pathpass2/xiaomi5s_capricorn/actions/runs/48695702436/job/149682161876",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-11T02:07:55Z",
+      "started_at": "2026-12-11T02:07:57Z",
+      "completed_at": "2026-12-11T02:59:09Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-11T02:07:57Z",
+          "completed_at": "2026-12-11T02:07:58Z"
+        },
+        {
+          "name": "Checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-11T02:07:58Z",
+          "completed_at": "2026-12-11T02:08:18Z"
+        },
+        {
+          "name": "Initialization environment",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-11T02:08:18Z",
+          "completed_at": "2026-12-11T02:14:10Z"
+        },
+        {
+          "name": "Download source code",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-11T02:14:10Z",
+          "completed_at": "2026-12-11T02:15:12Z"
+        },
+        {
+          "name": "Patch kernel",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-11T02:15:12Z",
+          "completed_at": "2026-12-11T02:15:22Z"
+        },
+        {
+          "name": "Compile",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-11T02:15:22Z",
+          "completed_at": "2026-12-11T02:39:30Z"
+        },
+        {
+          "name": "Build rootfs from Ubuntu 22.04 base",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-11T02:39:30Z",
+          "completed_at": "2026-12-11T02:57:03Z"
+        },
+        {
+          "name": "Finalize rootfs image",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-11T02:57:03Z",
+          "completed_at": "2026-12-11T02:57:07Z"
+        },
+        {
+          "name": "Mount rootfs for chroot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-11T02:57:07Z",
+          "completed_at": "2026-12-11T02:57:37Z"
+        },
+        {
+          "name": "Install Kernel in chroot",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-11T02:57:37Z",
+          "completed_at": "2026-12-11T02:58:55Z"
+        },
+        {
+          "name": "Install fastfetch (root + pathpass2 accounts)",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-11T02:58:55Z",
+          "completed_at": "2026-12-11T02:58:56Z"
+        },
+        {
+          "name": "Build boot image",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 12,
+          "started_at": "2026-12-11T02:58:56Z",
+          "completed_at": "2026-12-11T02:58:56Z"
+        },
+        {
+          "name": "Set release tag",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-11T02:58:56Z",
+          "completed_at": "2026-12-11T02:58:56Z"
+        },
+        {
+          "name": "Upload image to Release",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-11T02:58:56Z",
+          "completed_at": "2026-12-11T02:59:08Z"
+        },
+        {
+          "name": "Post Checkout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-11T02:59:08Z",
+          "completed_at": "2026-12-11T02:59:08Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-11T02:59:08Z",
+          "completed_at": "2026-12-11T02:59:08Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/pathpass2/xiaomi5s_capricorn/check-runs/149682161876",
+      "labels": [
+        "ubuntu-22.04"
+      ],
+      "runner_id": 1000000966,
+      "runner_name": "GitHub Actions 1000000966",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}
