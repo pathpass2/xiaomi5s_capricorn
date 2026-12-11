@@ -159,8 +159,11 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（headers/image/libc-dev），rootfs 内 dpkg 安装
           # host 工具（fixdep 等）用 clang 编：该 runner 的 gcc 找不到 /usr/include，clang 正常（mi5s 已验证）
+          # 必须 export：debian/rules 的子 make 不继承命令行的 HOSTCC
+          export HOSTCC=clang
+          export HOSTCXX=clang++
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=clang HOSTCXX=clang++ \
+            bindeb-pkg KDEB_OPTIONS="-d" \
             -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \

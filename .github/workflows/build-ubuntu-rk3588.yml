@@ -170,8 +170,11 @@ jobs:
           cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
              "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
           # host 工具（fixdep 等）用 clang 编：该 runner 的 gcc 找不到 /usr/include，clang 正常（mi5s 已验证）
+          # 必须 export：debian/rules 的子 make 不继承命令行的 HOSTCC
+          export HOSTCC=clang
+          export HOSTCXX=clang++
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=clang HOSTCXX=clang++ \
+            bindeb-pkg KDEB_OPTIONS="-d" \
             -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \

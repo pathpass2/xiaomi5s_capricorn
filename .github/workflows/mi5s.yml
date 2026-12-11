@@ -300,7 +300,7 @@ jobs:
             
             # 1. 先单独装 libc-dev 和 image
             dpkg -i linux-libc-dev_*.deb || true
-            dpkg -i linux-image_*.deb || true
+            dpkg -i linux-image-*.deb || true
             dpkg --configure -a || true
             
             # 2. 解压编译出来的完整模块
@@ -310,7 +310,7 @@ jobs:
             depmod -a \$KVER || true
             
             # 3. 再安装 headers
-            dpkg -i linux-headers_*.deb || true
+            dpkg -i linux-headers-*.deb || true
             dpkg --configure -a || true
             
             # 4. 如果自动生成 initrd 失败，强制手动生成一次
