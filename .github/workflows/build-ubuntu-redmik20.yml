@@ -506,6 +506,8 @@ jobs:
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
               | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
 
+            # 铺覆盖层（buffyboard 虚拟键盘 + uinput 模块 + 服务文件，非图形界面可触屏输入）
+            sudo cp -a "$GITHUB_WORKSPACE/sm7150/overlay/." "$MNT/" 2>/dev/null || true
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs"
@@ -523,6 +525,8 @@ jobs:
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
               USER_PASSWORD="$USER_PASSWORD" \
               /bin/bash /tmp/configure-chroot.sh
+            # buffyboard 虚拟键盘开机自启（非图形界面触屏输入；uinput 由 modules-load 加载）
+            sudo chroot "$MNT" systemctl enable buffyboard.service 2>/dev/null || true
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
@@ -619,6 +623,19 @@ jobs:
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
           EOF
           ls -lh "$OUT"
+
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/${{ env.RELEASE_TAG }}" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
 
       - name: Upload release
         uses: ncipollo/release-action@v1

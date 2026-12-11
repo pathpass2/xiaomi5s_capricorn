@@ -373,12 +373,28 @@ jobs:
           
           # 不再压缩 root.zip，直接复制 rootfs.img 到产物目录
           cp ./rootfs.img /workdir/
+          # GitHub release 单文件 2GB 上限：rootfs.img 超限，zip 压缩后上传（刷机前 unzip）
+          zip -9 /workdir/rootfs.zip ./rootfs.img
 
       - name: Set release tag
         id: release_tag
         if: steps.compile.outputs.status == 'success' && !cancelled()
         run: |
           echo "tag=ubuntu22.04_for_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
+
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ steps.release_tag.outputs.tag }}"
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
 
       - name: Upload image to Release
         uses: ncipollo/release-action@main

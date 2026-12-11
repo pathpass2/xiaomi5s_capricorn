@@ -654,6 +654,19 @@ jobs:
           echo "===== final release assets ====="
           find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
 
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/${{ env.RELEASE_TAG }}" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
+
       - name: Upload release
         uses: ncipollo/release-action@v1
         with:
