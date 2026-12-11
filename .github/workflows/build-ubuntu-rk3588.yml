@@ -169,8 +169,12 @@ jobs:
           mkdir -p "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media"
           cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
              "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
+          # host 工具（fixdep）用 gcc 编但补搜索路径：runner 的 sys/types.h 在 multiarch 目录，
+          # gcc 默认搜不到；MAKEFLAGS 确保传到 debian/rules 子 make
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" -j"$(nproc)"
+            bindeb-pkg KDEB_OPTIONS="-d" \
+            MAKEFLAGS="HOSTCC=gcc -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu HOSTCXX=g++ -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu" \
+            -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
             "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
