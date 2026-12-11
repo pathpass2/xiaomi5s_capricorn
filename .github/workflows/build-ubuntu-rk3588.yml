@@ -54,6 +54,13 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
+      - name: Install clang-19 (needed for bindeb-pkg host tools; runner clang 14 lacks m2c)
+        run: |
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 19
+          echo "PATH=/usr/lib/llvm-19/bin:$PATH" >> "$GITHUB_ENV"
+
       - name: Checkout this repo (contains rk3588 assets)
         uses: actions/checkout@v4
         with:
@@ -169,11 +176,11 @@ jobs:
           mkdir -p "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media"
           cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
              "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
-          # host 工具（fixdep 等）用 clang 编：该 runner 的 gcc 编 host 工具找不到 libc 头（mi5s 用 clang 已验证）
+          # host 工具（fixdep 等）用 clang-19 编：runner 的 gcc 找不到 libc 头、clang 14 缺 m2c（mi5s 已验证 clang-19）
           # export 和命令行都被 debian/rules 的子 make 覆盖 → 用 MAKEFLAGS（所有子 make 强制继承）
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             bindeb-pkg KDEB_OPTIONS="-d" \
-            MAKEFLAGS="HOSTCC=clang HOSTCXX=clang++" \
+            MAKEFLAGS="HOSTCC=clang-19 HOSTCXX=clang++-19" \
             -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
