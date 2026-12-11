@@ -19,11 +19,11 @@
 1. Actions → **mi5s** → **Run workflow**（默认参数即可：capricorn / 6.19.y / clang）；
 2. 等构建完成，下载 Release 资产：
    - `boot.img`：内核 + initrd（fastboot 刷入 boot 分区）；
-   - `rootfs.zip`：Ubuntu 22.04 rootfs（GitHub 单文件 2GB 上限故压缩；刷前 `unzip` 得 rootfs.img）；
+   - `rootfs-24.04.zip` / `rootfs-26.04.zip`：Ubuntu 24.04 / 26.04 rootfs（GitHub 单文件 2GB 上限故压缩；刷前 `unzip` 得 rootfs.img）；
    - 三个内核 deb 包（`linux-headers` / `linux-image` / `linux-libc-dev`，`dpkg -i` 手动更新用）。
 3. 刷机：
    ```
-   unzip rootfs.zip            # 得到 rootfs.img
+   unzip rootfs-24.04.zip     # 或 rootfs-26.04.zip，得到 rootfs.img
    fastboot flash boot  boot.img
    fastboot flash userdata rootfs.img
    fastboot reboot
