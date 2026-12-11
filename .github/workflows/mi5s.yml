@@ -300,16 +300,16 @@ jobs:
             sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager hkdm grow-rootfs 2>/dev/null || true
 
             # boot.img（abootimg 模板 mi5s/boot.img；内核相同，各版本各打一份，同名覆盖）
-            cd /rootfs
-            cp "$MNT/boot/initrd"* ./tmp_mkboot/ 2>/dev/null || true
-            cp ./tmp_mkboot/initrd* ./tmp_mkboot/initrd.img 2>/dev/null || true
+            # 注意：root.img 在 workflow CWD（qemu-img create root.img 相对路径），全用绝对路径
+            cp "$MNT/boot/initrd"* /rootfs/tmp_mkboot/ 2>/dev/null || true
+            cp /rootfs/tmp_mkboot/initrd* /rootfs/tmp_mkboot/initrd.img 2>/dev/null || true
             UUID=$(blkid root.img | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
             cp "$GITHUB_WORKSPACE/mi5s/boot.img" ./boot.img
             abootimg -x boot.img
             sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo|" bootimg.cfg
-            cat ./tmp_mkboot/Image.gz ./tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > ./tmp_mkboot/kernel-dtb
-            cp ./tmp_mkboot/initrd.img initrd.img
-            cp ./tmp_mkboot/kernel-dtb zImage
+            cat /rootfs/tmp_mkboot/Image.gz /rootfs/tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > /rootfs/tmp_mkboot/kernel-dtb
+            cp /rootfs/tmp_mkboot/initrd.img initrd.img
+            cp /rootfs/tmp_mkboot/kernel-dtb zImage
             KERNEL_SIZE=$(stat -c %s zImage)
             RAMDISK_SIZE=$(stat -c %s initrd.img)
             PAGESIZE=4096
@@ -361,7 +361,7 @@ jobs:
           makeLatest: true
           token: ${{ secrets.GITHUB_TOKEN }}
           body: |
-            小米5s（capricorn）Ubuntu 服务器镜像（24.04 noble + 26.04 questing 双 rootfs，配置沿用 22.04）：boot.img + rootfs-{24.04,26.04}.zip。
+            小米5s（capricorn）Ubuntu 服务器镜像（24.04 noble + 26.04 resolute 双 rootfs，配置沿用 22.04）：boot.img + rootfs-{24.04,26.04}.zip。
 
             - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
             - rootfs：Ubuntu 24.04 / 26.04 底包（本 workflow 内构建，含设备端工具 overlay；locale zh_CN.UTF-8、时区 Asia/Shanghai、账户 pathpass2）
