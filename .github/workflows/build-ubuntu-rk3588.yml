@@ -81,7 +81,7 @@ jobs:
           done
           # 必需包：缺任何一个都会让后续步骤失败
           sudo apt-get install -y --no-install-recommends \
-            build-essential bc bison flex libc6-dev libssl-dev libssl-dev:arm64 libgnutls28-dev \
+            build-essential bc bison flex libc6-dev clang libssl-dev libssl-dev:arm64 libgnutls28-dev \
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             liblz4-tool python3-pyelftools \
             debhelper libelf-dev libdw-dev \
@@ -169,12 +169,9 @@ jobs:
           mkdir -p "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media"
           cp "$KERNEL_SRC/include/dt-bindings/media/video-interface-devices.h" \
              "$KERNEL_SRC/arch/arm64/boot/dts/rockchip/dt-bindings/media/" 2>/dev/null || true
-          # fixdep（host 工具）找不到 sys/types.h：环境变量兜底（makefile 覆盖不掉）
-          export C_INCLUDE_PATH=/usr/include
-          export CXX_INCLUDE_PATH=/usr/include
+          # host 工具（fixdep 等）用 clang 编：该 runner 的 gcc 找不到 /usr/include，clang 正常（mi5s 已验证）
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" \
-            HOSTCC="gcc -idirafter /usr/include" HOSTCXX="g++ -idirafter /usr/include" \
+            bindeb-pkg KDEB_OPTIONS="-d" HOSTCC=clang HOSTCXX=clang++ \
             -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
