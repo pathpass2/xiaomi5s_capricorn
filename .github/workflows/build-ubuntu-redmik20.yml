@@ -673,9 +673,8 @@ jobs:
 
             ## 登录信息
 
-            - 账户：`${{ env.USER_NAME }}`
-            - 密码：`${{ secrets.ROOTFS_PASSWORD || '1234' }}`
-            - root 账户同样可用（密码相同）
+            - 账户：`pathpass2` / `root`
+            - 密码：`1234`
 
             | 项目 | 值 |
             |---|---|

@@ -365,9 +365,8 @@ jobs:
 
             ## 登录信息
 
-            - 账户：`pathpass2`
-            - 密码：`${{ secrets.ROOTFS_PASSWORD || '1234' }}`
-            - root 账户同样可用（密码相同）
+            - 账户：`pathpass2` / `root`
+            - 密码：`1234`
 
             - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
             - rootfs：Ubuntu 24.04 / 26.04 底包（本 workflow 内构建，含设备端工具 overlay；locale zh_CN.UTF-8、时区 Asia/Shanghai、账户 pathpass2）
