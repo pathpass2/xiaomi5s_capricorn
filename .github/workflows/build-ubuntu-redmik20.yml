@@ -621,7 +621,8 @@ jobs:
                "$OUT/u-boot-sm7150-xiaomi-davinci-$panel.img"
           done
           # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
-          cp -f "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
+          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           cat > "$OUT/README.txt" <<EOF
           Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150 / davinci)
           内核: sm7150-mainline/linux $KVER (源码编译, 两版共用)
