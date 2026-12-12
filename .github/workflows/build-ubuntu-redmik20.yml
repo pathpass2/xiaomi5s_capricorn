@@ -660,18 +660,18 @@ jobs:
           done
           echo "cleaned old assets"
 
-      - name: Upload release
-        uses: ncipollo/release-action@v1
-        with:
-          tag: ${{ env.RELEASE_TAG }}
-          name: Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150) (源码编译)
-          artifacts: ${{ github.workspace }}/output/*
-          allowUpdates: true
-          removeArtifacts: true
-          makeLatest: true
-          commit: ${{ github.sha }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          body: |
+      - name: Upload release (manual API - avoid release-action 403)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
+
             Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
 
             ## 登录信息
@@ -704,4 +704,29 @@ jobs:
             ```
             rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
 
-            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。RELBODY
+          if [ -n "$REL_ID" ]; then
+            echo "::notice::update existing release $REL_ID"
+          else
+            REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+            test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
+            echo "::notice::created release $REL_ID"
+          fi
+          # 清旧资产 + 上传新资产（分卷 zip/xz 单文件都 < 2GiB）
+          for id in $(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/$REL_ID/assets" | python3 -c "import json,sys; [print(a['id']) for a in json.load(sys.stdin)]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "$API/releases/assets/$id" > /dev/null
+          done
+          for f in "$GITHUB_WORKSPACE"/output/*; do
+            [ -f "$f" ] || continue
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/octet-stream" -H "Accept: application/vnd.github+json" \
+              --data-binary "@$f" \
+              "$API/releases/$REL_ID/assets?name=$(basename "$f")" -o /dev/null -w "%{http_code} $(basename "$f")\n"
+          done
+          echo "::notice::release $TAG done"
