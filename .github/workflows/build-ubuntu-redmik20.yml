@@ -610,7 +610,7 @@ jobs:
       - name: Verify and package images
         run: |
           set -euxo pipefail
-          mountpoint -q "$MNT" && echo "::warning::rootfs 仍挂载（lazy umount 已解除，不影响打包）"
+          mountpoint -q "$MNT" && echo "::warning::rootfs 仍挂载（lazy umount 已解除，不影响打包）" || true
           OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
           # 两个 rootfs 镜像各自过一遍 e2fsck（root.img 已在上一步打包，这里只验证存在）
           ls -lh "$OUT"/ubuntu-*-server-sm7150-davinci-rootfs.img* || true
