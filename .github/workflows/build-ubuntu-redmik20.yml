@@ -76,6 +76,8 @@ jobs:
           deb [arch=arm64] http://mirrors.ustc.edu.cn/ubuntu-ports/ jammy-security main restricted universe multiverse
           EOF
           sudo apt-get update -y
+          # multiarch 解析卡 libc6:arm64 → libgcc-s1:arm64：先单独装（runner 环境偶发）
+          sudo apt-get install -y --no-install-recommends libgcc-s1:arm64 || true
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libc6-dev libssl-dev libssl-dev:arm64 libgnutls28-dev \
             gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
