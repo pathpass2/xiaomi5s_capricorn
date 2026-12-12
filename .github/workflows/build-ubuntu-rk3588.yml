@@ -177,12 +177,9 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
           # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
-          # bindeb-pkg 内部会重编全部 rockchip dtb：部分 dts（px30/rk3399 等）因头文件
-          # 解析失败被忽略，但 __dtbs_install 要求全部 .dtb 存在 → 先把缺失的补成空文件
-          # 兜底（deb 里的 dtb 设备端不用——设备从自己的 boot 分区引导）
-          set +e
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" dtbs 2>&1 | Q
-          set -e
+          # 只留 rk3588 的 dtb（上面 $RK3588_DTBS 已编）；全量 make dtbs 会编 px30/rk3399
+          # 等所有板子（慢且头文件解析失败），不需要——__dtbs_install 只要求文件存在，
+          # 缺失的补空文件即可（deb 里的 dtb 设备端不用——设备从自己的 boot 分区引导）
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
           for f in *.dts; do [ -f "${f%.dts}.dtb" ] || : > "${f%.dts}.dtb"; done
           for f in *.dtso; do [ -f "${f%.dtso}.dtbo" ] || : > "${f%.dtso}.dtbo"; done
