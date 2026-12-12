@@ -24,6 +24,8 @@
 3. 刷机：
    ```
    unzip rootfs-24.04.zip     # 或 rootfs-26.04.zip，得到 rootfs.img
+
+   # 登录：账户 pathpass2 / root，密码 1234
    fastboot flash boot  boot.img
    fastboot flash userdata rootfs.img
    fastboot reboot
