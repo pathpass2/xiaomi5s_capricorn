@@ -59,6 +59,13 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Stage trimmed defconfig (from live board config)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/defconfigs"
+          cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig"              "$RUNNER_TEMP/defconfigs/"
+          wc -l "$RUNNER_TEMP/defconfigs/"
+
       - name: Install host dependencies
         run: |
           set -euxo pipefail
@@ -148,7 +155,8 @@ jobs:
           cd "$KERNEL_SRC"
           # make 调试输出（Considering target file / No need to remake 等）过滤掉，错误行保留
           Q() { grep -vE "Considering target file|Looking for an implicit rule|No implicit rule found|Finished prerequisites of target|No recipe for|No need to remake|is older than target|Must remake target|Successfully remade|Implicit rule search|Trying implicit rule|No rules found|Invoking recipe|Reading makefiles|Updating goal|Checking if|Considering prerequisite|Prerequisite .* is older|newest prerequisite|Target .* does not exist|No need to|Successfully remade"; }
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig 2>&1 | Q
+          # 裁剪版 defconfig（板子实拉配置裁掉 1060 项：调试/摄像头/罕见文件系统/USB gadget 等）
+          cp "$RUNNER_TEMP/defconfigs/rk3588-evb4-lp4-v10_defconfig" .config
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
