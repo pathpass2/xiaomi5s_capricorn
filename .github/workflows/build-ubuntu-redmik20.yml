@@ -622,6 +622,8 @@ jobs:
           done
           # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
           # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
+          test -n "$(ls "$RUNNER_TEMP/kernel-debs"/linux-image-*.deb 2>/dev/null)" \
+            || { echo "::error::bindeb-pkg 没产出 deb"; exit 1; }
           cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           cat > "$OUT/README.txt" <<EOF
           Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150 / davinci)
