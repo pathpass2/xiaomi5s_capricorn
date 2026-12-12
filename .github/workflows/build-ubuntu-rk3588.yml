@@ -187,6 +187,8 @@ jobs:
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
             "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
           ls -lh "$RUNNER_TEMP/kernel-debs"
+          test -n "$(ls "$RUNNER_TEMP/kernel-debs"/linux-image-*.deb 2>/dev/null)" \
+            || { echo "::error::bindeb-pkg 没产出 deb（dtbs 兜底后仍失败）"; exit 1; }
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
@@ -652,8 +654,9 @@ jobs:
           test -f "$OUT/MiniLoaderAll.bin" || cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
           # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
           # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
-          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
-          ls -lh "$OUT"/*.deb
+          test -d "$RUNNER_TEMP/kernel-debs" && ls "$RUNNER_TEMP/kernel-debs" | head -5
+          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/" || { echo "::error::cp kernel-debs 失败"; exit 1; }
+          ls -lh "$OUT"/*.deb || { echo "::error::output 里没有 deb"; exit 1; }
           test -n "$(ls "$OUT"/linux-image-*.deb 2>/dev/null)" || { echo "::error::no linux-image deb in output"; exit 1; }
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
