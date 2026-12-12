@@ -64,7 +64,7 @@ jobs:
           set -euxo pipefail
           mkdir -p "$RUNNER_TEMP/defconfigs"
           cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig"              "$RUNNER_TEMP/defconfigs/"
-          wc -l "$RUNNER_TEMP/defconfigs/"
+          wc -l "$RUNNER_TEMP/defconfigs/"*.txt
 
       - name: Install host dependencies
         run: |
