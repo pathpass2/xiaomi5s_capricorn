@@ -433,6 +433,26 @@ jobs:
           grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
           grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
 
+          echo "=========== adbd（TypeC 连电脑 adb 控制）==========="
+          apt-get install -y --no-install-recommends adbd 2>/dev/null || \
+            apt-get install -y --no-install-recommends android-tools-adbd 2>/dev/null || true
+          # adbd 监听 tcp:5555，init 里加自启
+          cat > /etc/systemd/system/adbd.service <<'ASVC'
+          [Unit]
+          Description=Android Debug Bridge daemon (USB/TypeC adb)
+          After=network.target
+
+          [Service]
+          Type=simple
+          ExecStart=/usr/bin/adbd
+          Restart=on-failure
+          RestartSec=2
+
+          [Install]
+          WantedBy=multi-user.target
+          ASVC
+          systemctl enable adbd.service 2>/dev/null || true
+
           echo "=========== 断言 ==========="
           for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
@@ -625,6 +645,8 @@ jobs:
           # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
           # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
           cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          ls -lh "$OUT"/*.deb
+          test -n "$(ls "$OUT"/linux-image-*.deb 2>/dev/null)" || { echo "::error::no linux-image deb in output"; exit 1; }
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
           cat > "$OUT/README.txt" <<EOF
