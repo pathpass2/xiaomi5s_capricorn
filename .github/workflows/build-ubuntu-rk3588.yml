@@ -715,6 +715,12 @@ jobs:
           body: |
             Ubuntu ARM64 Server **完整整盘镜像** for **RK3588 EVB4-LP4-V10**。内核 / U-Boot 源码编译，idbloader + u-boot.itb + boot 分区 + rootfs 分区全部打包进一个 img。
 
+            ## 登录信息
+
+            - 账户：`${{ env.USER_NAME }}`
+            - 密码：`${{ secrets.ROOTFS_PASSWORD || '1234' }}`
+            - root 账户同样可用（密码相同）
+
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |

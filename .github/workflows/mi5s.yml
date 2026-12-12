@@ -363,6 +363,12 @@ jobs:
           body: |
             小米5s（capricorn）Ubuntu 服务器镜像（24.04 noble + 26.04 resolute 双 rootfs，配置沿用 22.04）：boot.img + rootfs-{24.04,26.04}.zip。
 
+            ## 登录信息
+
+            - 账户：`pathpass2`
+            - 密码：`${{ secrets.ROOTFS_PASSWORD || '1234' }}`
+            - root 账户同样可用（密码相同）
+
             - 内核： msm8996-mainline/linux `${{ inputs.kernel_branch }}`
             - rootfs：Ubuntu 24.04 / 26.04 底包（本 workflow 内构建，含设备端工具 overlay；locale zh_CN.UTF-8、时区 Asia/Shanghai、账户 pathpass2）
             - rootfs 已集成：fastfetch（root / pathpass2 两账户登录自动显示）、内核 deb 包（linux-headers / linux-image / linux-libc-dev，dpkg -i 手动更新）、虚拟键盘（音量下键切换）

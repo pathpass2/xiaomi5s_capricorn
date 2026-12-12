@@ -671,6 +671,12 @@ jobs:
           body: |
             Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
 
+            ## 登录信息
+
+            - 账户：`${{ env.USER_NAME }}`
+            - 密码：`${{ secrets.ROOTFS_PASSWORD || '1234' }}`
+            - root 账户同样可用（密码相同）
+
             | 项目 | 值 |
             |---|---|
             | rootfs UUID | `${{ env.ROOT_UUID }}` |
