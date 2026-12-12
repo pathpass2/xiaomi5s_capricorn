@@ -146,11 +146,13 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
+          # make 调试输出（Considering target file / No need to remake 等）过滤掉，错误行保留
+          Q() { grep -vE "Considering target file|Looking for an implicit rule|No implicit rule found|Finished prerequisites of target|No recipe for|No need to remake|is older than target|Must remake target|Successfully remade|Implicit rule search|Trying implicit rule|No rules found|Invoking recipe|Reading makefiles|Updating goal|Checking if|Considering prerequisite|Prerequisite .* is older|newest prerequisite|Target .* does not exist|No need to|Successfully remade"; }
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig 2>&1 | Q
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" 2>&1 | Q \
             vmlinux Image modules
           # 只编译 rk3588 系列 dtb：主线 px30 设备树引用缺失头文件会让 make dtbs 整体失败
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
@@ -161,9 +163,9 @@ jobs:
           done
           cd "$KERNEL_SRC"
           echo "::notice::rk3588 dtbs:$RK3588_DTBS"
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" $RK3588_DTBS
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" $RK3588_DTBS 2>&1 | Q
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" 2>&1 | Q \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
           # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
@@ -171,7 +173,7 @@ jobs:
           # 解析失败被忽略，但 __dtbs_install 要求全部 .dtb 存在 → 先把缺失的补成空文件
           # 兜底（deb 里的 dtb 设备端不用——设备从自己的 boot 分区引导）
           set +e
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" dtbs
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" dtbs 2>&1 | Q
           set -e
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
           for f in *.dts; do [ -f "${f%.dts}.dtb" ] || : > "${f%.dts}.dtb"; done
@@ -179,7 +181,7 @@ jobs:
           cd "$KERNEL_SRC"
           # host 工具（fixdep）用 gcc 编但补搜索路径：runner 的 sys/types.h 在 multiarch 目录，
           # gcc 默认搜不到；MAKEFLAGS 确保传到 debian/rules 子 make
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" 2>&1 | Q \
             bindeb-pkg KDEB_OPTIONS="-d" \
             MAKEFLAGS="HOSTCC=gcc -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu HOSTCXX=g++ -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu" \
             -j"$(nproc)"
