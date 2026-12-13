@@ -180,21 +180,20 @@ jobs:
           # 只留 rk3588 的 dtb（上面 $RK3588_DTBS 已编）；全量 make dtbs 会编 px30/rk3399
           # 等所有板子（慢且头文件解析失败），不需要——__dtbs_install 只要求文件存在，
           # 缺失的补空文件即可（deb 里的 dtb 设备端不用——设备从自己的 boot 分区引导）
-          cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
-          for f in *.dts; do [ -f "${f%.dts}.dtb" ] || : > "${f%.dts}.dtb"; done
-          for f in *.dtso; do [ -f "${f%.dtso}.dtbo" ] || : > "${f%.dtso}.dtbo"; done
-          cd "$KERNEL_SRC"
-          # host 工具（fixdep）用 gcc 编但补搜索路径：runner 的 sys/types.h 在 multiarch 目录，
-          # gcc 默认搜不到；MAKEFLAGS 确保传到 debian/rules 子 make
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            bindeb-pkg KDEB_OPTIONS="-d" \
-            -j"$(nproc)" 2>&1 | Q
+          # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 内部会全量 make dtbs（px30 头文件
+          # 解析失败挂掉），绕开它直接组装——Image + modules + headers 都在手上
+          KVER="$KVER"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
+          cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
+          cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
+          dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
+          DH="$RUNNER_TEMP/deb-headers"; mkdir -p "$DH/usr/src/linux-headers-$KVER"
+          tar -C "$KERNEL_SRC" --exclude=.git --exclude=tools --exclude=arch/arm64/boot/dts -cf - . \
+            | tar -C "$DH/usr/src/linux-headers-$KVER" -xf -
+          dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
-          cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
-            "$RUNNER_TEMP/kernel-debs/" 2>/dev/null || true
           ls -lh "$RUNNER_TEMP/kernel-debs"
-          test -n "$(ls "$RUNNER_TEMP/kernel-debs"/linux-image-*.deb 2>/dev/null)" \
-            || { echo "::error::bindeb-pkg 没产出 deb（dtbs 兜底后仍失败）"; exit 1; }
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
           echo "::notice::kernel version = $KVER_ACTUAL"
