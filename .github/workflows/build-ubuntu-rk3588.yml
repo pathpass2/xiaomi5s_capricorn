@@ -160,6 +160,12 @@ jobs:
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
+          # 双保险：olddefconfig 后强制清 LOCALVERSION（fragment merge 可能覆盖）
+          ./scripts/config --set-str CONFIG_LOCALVERSION ""
+          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
+          grep -q "^# CONFIG_LOCALVERSION_AUTO is not set" .config \
+            || { echo "::error::LOCALVERSION_AUTO 仍开启（版本号会带 +）"; exit 1; }
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             vmlinux Image modules 2>&1 | Q
           # 只编译 rk3588 系列 dtb：主线 px30 设备树引用缺失头文件会让 make dtbs 整体失败
