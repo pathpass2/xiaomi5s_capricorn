@@ -182,7 +182,9 @@ jobs:
           # 缺失的补空文件即可（deb 里的 dtb 设备端不用——设备从自己的 boot 分区引导）
           # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 内部会全量 make dtbs（px30 头文件
           # 解析失败挂掉），绕开它直接组装——Image + modules + headers 都在手上
-          KVER="$KVER"
+          # KVER 从实际 modules 目录推导（make kernelversion 少了构建加的 "+" 后缀）
+          KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
+          KVER="$KVER_ACTUAL"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
           cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true

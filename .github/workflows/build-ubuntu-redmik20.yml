@@ -161,7 +161,9 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 在 runner 环境不稳（host 工具/ dtbs），
           # 绕开直接组装——Image + modules + headers 都在手上
-          KVER="$KVER"
+          # KVER 从实际 modules 目录推导（make kernelversion 少了构建加的 "+" 后缀）
+          KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
+          KVER="$KVER_ACTUAL"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
           cp arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-*.dtb "$DM/usr/lib/modules/$KVER/dtb/qcom/" 2>/dev/null || true
