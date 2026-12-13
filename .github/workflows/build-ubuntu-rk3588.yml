@@ -187,10 +187,14 @@ jobs:
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
           cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
+          mkdir -p "$DM/DEBIAN"
+          printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
           DH="$RUNNER_TEMP/deb-headers"; mkdir -p "$DH/usr/src/linux-headers-$KVER"
           tar -C "$KERNEL_SRC" --exclude=.git --exclude=tools --exclude=arch/arm64/boot/dts -cf - . \
             | tar -C "$DH/usr/src/linux-headers-$KVER" -xf -
+          mkdir -p "$DH/DEBIAN"
+          printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           ls -lh "$RUNNER_TEMP/kernel-debs"
