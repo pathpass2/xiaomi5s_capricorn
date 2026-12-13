@@ -169,7 +169,7 @@ jobs:
           # 绕开直接组装——Image + modules + headers 都在手上
           # KVER 从实际 modules 目录推导，剥掉构建加的 "+" 后缀（和小米5s一致：干净版本号）
           KVER_RAW=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
-          KVER=$(echo "$KVER_RAW" | sed 's/+$//')
+          KVER=$(echo "$KVER_RAW" | sed 's/+.*$//')
           if [ "$KVER_RAW" != "$KVER" ]; then
             mv "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER_RAW" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
           fi
