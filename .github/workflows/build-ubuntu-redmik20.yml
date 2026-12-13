@@ -167,9 +167,13 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 在 runner 环境不稳（host 工具/ dtbs），
           # 绕开直接组装——Image + modules + headers 都在手上
-          # KVER 从实际 modules 目录推导（make kernelversion 少了构建加的 "+" 后缀）
-          KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
-          KVER="$KVER_ACTUAL"
+          # KVER 从实际 modules 目录推导，剥掉构建加的 "+" 后缀（和小米5s一致：干净版本号）
+          KVER_RAW=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
+          KVER=$(echo "$KVER_RAW" | sed 's/+$//')
+          if [ "$KVER_RAW" != "$KVER" ]; then
+            mv "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER_RAW" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          fi
+          mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
           cp arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-*.dtb "$DM/usr/lib/modules/$KVER/dtb/qcom/" 2>/dev/null || true
@@ -183,7 +187,6 @@ jobs:
           mkdir -p "$DH/DEBIAN"
           printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
-          mkdir -p "$RUNNER_TEMP/kernel-debs"
           ls -lh "$RUNNER_TEMP/kernel-debs"
           KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
           echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
