@@ -164,7 +164,6 @@ jobs:
           # gcc 默认搜不到（-idirafter 两个目录都加）；MAKEFLAGS 确保传到 debian/rules 子 make
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             bindeb-pkg KDEB_OPTIONS="-d" \
-            MAKEFLAGS="HOSTCC=gcc -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu HOSTCXX=g++ -idirafter /usr/include -idirafter /usr/include/x86_64-linux-gnu" \
             -j"$(nproc)"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           cp -f linux-headers-*.deb linux-image-*.deb linux-libc-dev-*.deb \
