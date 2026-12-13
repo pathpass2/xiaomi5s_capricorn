@@ -167,11 +167,13 @@ jobs:
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 在 runner 环境不稳（host 工具/ dtbs），
           # 绕开直接组装——Image + modules + headers 都在手上
-          # KVER 从实际 modules 目录推导，剥掉构建加的 "+" 后缀（和小米5s一致：干净版本号）
-          KVER_RAW=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
-          KVER=$(echo "$KVER_RAW" | sed -E 's/[+].*$//; s/-dirty$//')
-          if [ "$KVER_RAW" != "$KVER" ]; then
-            mv "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER_RAW" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          # 和小米5s一致：从 kernel.release 读干净版本号
+          KVER=$(cat "$KERNEL_SRC/include/config/kernel.release")
+          # modules 目录名可能带 + 后缀，统一改名对齐
+          MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
+          MODNAME=$(basename "$MODDIR")
+          if [ "$MODNAME" != "$KVER" ]; then
+            mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
           fi
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
