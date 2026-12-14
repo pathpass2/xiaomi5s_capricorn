@@ -135,6 +135,7 @@ if ! id "$USERNAME" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "$USERNAME"
 fi
 echo "${USERNAME}:${USER_PASSWORD}" | chpasswd
+echo "root:${USER_PASSWORD}" | chpasswd
 
 # 加入 sudo 组
 for g in sudo video input audio dialout plugdev; do
@@ -169,7 +170,7 @@ install -m 600 -o "$USERNAME" -g "$USERNAME" /dev/null "/home/${USERNAME}/.ssh/a
 install -d /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
 PasswordAuthentication yes
-PermitRootLogin no
+PermitRootLogin yes
 SSHCONF
 
 # ---------------------------------------------------------------------------

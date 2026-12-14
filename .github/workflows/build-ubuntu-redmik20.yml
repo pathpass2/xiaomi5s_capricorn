@@ -393,6 +393,7 @@ jobs:
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
           echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
+          echo "root:${USER_PASSWORD}" | chpasswd
           for g in sudo video input audio dialout plugdev; do
             getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
           done
@@ -403,7 +404,7 @@ jobs:
           install -d /etc/ssh/sshd_config.d
           cat > /etc/ssh/sshd_config.d/10-local.conf <<'SSHCONF'
           PasswordAuthentication yes
-          PermitRootLogin no
+          PermitRootLogin yes
           SSHCONF
           mkdir -p /etc/systemd/system/getty@tty1.service.d
           cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
