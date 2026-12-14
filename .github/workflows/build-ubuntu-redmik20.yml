@@ -747,11 +747,7 @@ jobs:
             curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
               "$API/releases/assets/$id" > /dev/null
           done
-          for f in "$GITHUB_WORKSPACE"/output/*; do
-            [ -f "$f" ] || continue
-            cat "$f" | curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Content-Type: application/octet-stream" -H "Accept: application/vnd.github+json" \
-              --data-binary @- \
-              "$API/releases/$REL_ID/assets?name=$(basename "$f")" -o /dev/null -w "%{http_code} $(basename "$f")\n"
-          done
+          # gh CLI 流式上传（curl 管道模式仍 OOM；gh 内部用 GitHub SDK 流式）
+          gh release upload "$TAG" "${{ github.workspace }}/output/*" --clobber \
+            || gh release upload "$TAG" "$GITHUB_WORKSPACE"/output/* --clobber
           echo "::notice::release $TAG done"
