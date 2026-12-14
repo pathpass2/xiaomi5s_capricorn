@@ -415,6 +415,7 @@ jobs:
 
           echo "=========== 网络 / 时区 ==========="
           echo "redmik20" > /etc/hostname
+          grep -q "127.0.1.1" /etc/hosts || echo "127.0.1.1 redmik20" >> /etc/hosts
           # 用 netplan 配置网络（Ubuntu Server 标准），renderer=NetworkManager，
           # 因此 netplan 与 nmcli 都可用；不再手写 keyfile
           mkdir -p /etc/netplan

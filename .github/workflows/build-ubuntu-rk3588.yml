@@ -373,6 +373,7 @@ jobs:
 
           echo "=========== 网络 / 时区 ==========="
           echo "rk3588" > /etc/hostname
+          grep -q "127.0.1.1" /etc/hosts || echo "127.0.1.1 rk3588" >> /etc/hosts
           mkdir -p /etc/netplan
           cat > /etc/netplan/00-ethernet.yaml <<'NP'
           network:
