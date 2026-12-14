@@ -789,10 +789,10 @@ jobs:
           done
           for f in "${{ github.workspace }}/output/"*; do
             [ -f "$f" ] || continue
-            curl -sS -o /dev/null -w "%{http_code} $(basename "$f")\n" -X POST \
+            cat "$f" | curl -sS -o /dev/null -w "%{http_code} $(basename "$f")\n" -X POST \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/octet-stream" \
-              --data-binary @"$f" \
-              "$API/releases/$REL_ID/assets?name=$(basename "$f")" -o /dev/null
+              --data-binary @- \
+              "$API/releases/$REL_ID/assets?name=$(basename "$f")"
           done
           echo "::notice::release $TAG done"
