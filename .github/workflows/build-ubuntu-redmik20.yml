@@ -189,10 +189,14 @@ jobs:
           mkdir -p "$DH/DEBIAN"
           printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
+          # linux-libc-dev（用户态内核头文件，编译用户态程序用；headers 保持全源码树供编译第三方模块）
+          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr/include"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
+            INSTALL_HDR_PATH="$HL2/usr/include"
+          mkdir -p "$HL2/DEBIAN"
+          printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
           ls -lh "$RUNNER_TEMP/kernel-debs"
-          KVER_ACTUAL=$(basename "$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)")
-          echo "KVER=$KVER_ACTUAL" >> "$GITHUB_ENV"
-          echo "::notice::kernel version = $KVER_ACTUAL"
           ls -lh arch/arm64/boot/Image arch/arm64/boot/vmlinuz.efi
           ls arch/arm64/boot/dts/qcom/ | grep -i davinci
 
