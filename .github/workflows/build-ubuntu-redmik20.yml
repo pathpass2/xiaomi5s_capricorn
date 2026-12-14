@@ -749,9 +749,9 @@ jobs:
           done
           for f in "$GITHUB_WORKSPACE"/output/*; do
             [ -f "$f" ] || continue
-            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            cat "$f" | curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/octet-stream" -H "Accept: application/vnd.github+json" \
-              --data-binary "@$f" \
+              --data-binary @- \
               "$API/releases/$REL_ID/assets?name=$(basename "$f")" -o /dev/null -w "%{http_code} $(basename "$f")\n"
           done
           echo "::notice::release $TAG done"
