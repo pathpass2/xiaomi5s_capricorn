@@ -724,7 +724,8 @@ jobs:
             ```
             rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
 
-            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。RELBODY
+            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+          RELBODY
           if [ -n "$REL_ID" ]; then
             echo "::notice::update existing release $REL_ID"
           else
