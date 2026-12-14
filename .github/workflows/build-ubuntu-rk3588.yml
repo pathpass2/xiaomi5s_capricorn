@@ -731,6 +731,27 @@ jobs:
           done
           echo "cleaned old assets"
 
+      - name: Ensure release exists (create if deleted)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          if [ -z "$REL_ID" ]; then
+            REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\"}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+            test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
+            echo "::notice::created release $REL_ID (was deleted)"
+          else
+            echo "::notice::existing release $REL_ID"
+          fi
+
       - name: Upload release
         uses: ncipollo/release-action@v1
         with:
