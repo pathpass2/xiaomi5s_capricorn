@@ -694,11 +694,46 @@ jobs:
           API="https://api.github.com/repos/$GITHUB_REPOSITORY"
           REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
             "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
+
+            Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
+
+            ## 登录信息
+
+            - 账户：`pathpass2` / `root`
+            - 密码：`1234`（sudo 免密，PermitRootLogin yes）
+
+            | 项目 | 值 |
+            |---|---|
+            | rootfs UUID | `${{ env.ROOT_UUID }}` |
+            | 内核源码 | `sm7150-mainline/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+            | U-Boot 源码 | `sm7150-mainline/u-boot` `${{ inputs.uboot_ref }}` |
+            | 构建时间 | ${{ env.STAMP }} CST |
+
+            **资产说明**
+            - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区镜像（systemd-boot FAT，按屏分两份，各自激活自己的 dtb）
+            - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：两个 U-Boot 镜像
+            - `ubuntu-24.04-server-sm7150-davinci-rootfs.img`：noble rootfs
+            - `ubuntu-26.04-server-sm7150-davinci-rootfs.img`：resolute rootfs
+
+            刷机顺序（按屏选对应镜像，visionox = 维信诺屏 / samsung = 三星屏）：
+            ```
+            fastboot erase dtbo
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+            fastboot flash cache boot-sm7150-davinci-<屏>.img
+            fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+            fastboot reboot
+            ```
+            rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
+
+            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+          RELBODY
           if [ -z "$REL_ID" ]; then
             REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
               "$API/releases" \
-              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\"}" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
               | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
             test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
             echo "::notice::created release $REL_ID (was deleted)"
