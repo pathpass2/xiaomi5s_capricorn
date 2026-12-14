@@ -134,8 +134,8 @@ echo "=============== 用户 ==============="
 if ! id "$USERNAME" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "$USERNAME"
 fi
-echo "${USERNAME}:${USER_PASSWORD}" | chpasswd
-echo "root:${USER_PASSWORD}" | chpasswd
+echo "${USERNAME}:1234" | chpasswd
+echo "root:1234" | chpasswd
 
 # 加入 sudo 组
 for g in sudo video input audio dialout plugdev; do

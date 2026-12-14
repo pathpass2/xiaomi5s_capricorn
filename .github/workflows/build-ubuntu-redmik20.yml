@@ -392,8 +392,8 @@ jobs:
 
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
-          echo "${USER_NAME}:${USER_PASSWORD}" | chpasswd
-          echo "root:${USER_PASSWORD}" | chpasswd
+          echo "${USER_NAME}:1234" | chpasswd
+          echo "root:1234" | chpasswd
           for g in sudo video input audio dialout plugdev; do
             getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
           done
