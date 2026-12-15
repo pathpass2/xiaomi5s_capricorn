@@ -562,12 +562,13 @@ jobs:
             # zip 压缩（和 mi5s 一致；超 2GiB 自动分卷 zip，设备端 unzip 自动合并）
             rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
                   "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
-            zip -9 "${ROOTFS_RAW}.zip" "$ROOTFS_RAW" && COMP="${ROOTFS_RAW}.zip"
+            # zip 参数必须用 basename：绝对路径会让 zip 内部存 home/runner/work/... 路径
+            ( cd "$OUT" && zip -9 "$(basename "${ROOTFS_RAW}").zip" "$(basename "$ROOTFS_RAW")" ) && COMP="${ROOTFS_RAW}.zip"
             if [ "$(stat -c %s "${ROOTFS_RAW}.zip")" -ge 2147483648 ]; then
                 echo "::notice::zip still >= 2GiB, split-volume zip"
                 rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
                       "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
-                zip -9 -s 1900m "${ROOTFS_RAW}.zip" "$ROOTFS_RAW" && COMP="${ROOTFS_RAW}.zip"
+                ( cd "$OUT" && zip -9 -s 1900m "$(basename "${ROOTFS_RAW}").zip" "$(basename "$ROOTFS_RAW")" ) && COMP="${ROOTFS_RAW}.zip"
             fi
             [ -n "$COMP" ] || { echo "::error::rootfs $VER 无法压到 2GiB 以下"; exit 1; }
             rm -f "$ROOTFS_RAW"
