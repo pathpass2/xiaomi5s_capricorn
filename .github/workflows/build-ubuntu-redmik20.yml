@@ -150,7 +150,11 @@ jobs:
           grep -q "^# CONFIG_LOCALVERSION_AUTO is not set" .config \
             || { echo "::error::LOCALVERSION_AUTO 仍开启（版本号会带 +）"; exit 1; }
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            Image vmlinuz.efi dtbs modules
+            Image vmlinuz.efi modules
+          # 只编 sm7150 开头的 dtb（全量 dtbs 会在 master 的坏 dts 上挂：eliza-cqs-evk 缺头文件）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-visionox.dtb \
+            arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-samsung.dtb
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
