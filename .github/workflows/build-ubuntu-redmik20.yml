@@ -117,7 +117,7 @@ jobs:
             echo "::notice::kernel_ref = ${{ inputs.kernel_ref }}"
             exit 0
           fi
-          RESOLVED=$(git ls-remote --tags --refs https://github.com/sm7150-mainline/linux.git \
+          RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/linux.git \
             | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
           test -n "$RESOLVED"
           echo "KERNEL_REF=$RESOLVED" >> "$GITHUB_ENV"
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP"
-          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/sm7150-mainline/linux.git kernel
+          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
           cd kernel
           echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
           # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
@@ -139,11 +139,8 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
-          # 主线 sm7150.config 是 fragment（缺 CONFIG_ARCH_QCOM=y），不能当完整 defconfig；
-          # 正确做法：先 make defconfig（含 ARCH_QCOM=y，davinci dtb 才会编译），再 merge 两个 fragment
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" defconfig
-          ARCH=arm64 scripts/kconfig/merge_config.sh -m .config \
-            arch/arm64/configs/sm7150.config arch/arm64/configs/efi.config
+          # 用仓库 sm7150/sm7150_defconfig（pathpass2/linux 完整版，含 ARCH_QCOM=y）
+          cp "$GITHUB_WORKSPACE/sm7150/sm7150_defconfig" .config
           # 打开 EFI 相关选项（u-boot 通过 EFI stub 引导 linux.efi）
           ./scripts/config --set-val CONFIG_EFI y
           ./scripts/config --set-val CONFIG_EFI_STUB y
@@ -206,7 +203,7 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP"
-          git clone --depth 1 --branch "$UBOOT_REF" https://github.com/sm7150-mainline/u-boot.git uboot
+          git clone --depth 1 --branch "$UBOOT_REF" https://github.com/pathpass2/sm7150-uboot.git uboot
           echo "UBOOT_SRC=$RUNNER_TEMP/uboot" >> "$GITHUB_ENV"
 
       - name: Build U-Boot for both panel variants
@@ -214,7 +211,7 @@ jobs:
           set -euxo pipefail
           cd "$UBOOT_SRC"
           make CROSS_COMPILE="$CROSS_COMPILE" O=.output \
-            qcom_defconfig qcom-phone.config tauchgang.config
+            qcom_defconfig qcom-phone.config
           for panel in visionox samsung; do
             echo "===== building u-boot for panel: $panel ====="
             OUT=".output-$panel"
