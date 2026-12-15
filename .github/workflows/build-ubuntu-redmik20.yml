@@ -568,31 +568,12 @@ jobs:
             OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
             ROOTFS_RAW="$OUT/ubuntu-${VER}-server-sm7150-davinci-rootfs.img"
             img2simg root.img "$ROOTFS_RAW"
-            ROOTFS_FILE="$(basename "$ROOTFS_RAW")"
-            RAW_SIZE=$(stat -c %s "$ROOTFS_RAW")
-            if [ "$RAW_SIZE" -ge 2147483648 ]; then
-              echo "::notice::rootfs $VER ${RAW_SIZE} bytes >= 2GiB, compressing"
-              COMP=""
-              if command -v xz >/dev/null 2>&1; then
-                xz -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.xz" && \
-                  [ "$(stat -c %s "${ROOTFS_RAW}.xz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.xz"
-              fi
-              if [ -z "$COMP" ]; then
-                gzip -9 -c "$ROOTFS_RAW" > "${ROOTFS_RAW}.gz" && \
-                  [ "$(stat -c %s "${ROOTFS_RAW}.gz")" -lt 2147483648 ] && COMP="${ROOTFS_RAW}.gz"
-              fi
-              if [ -z "$COMP" ]; then
-                # xz/gzip 仍超 2GiB：分卷 zip（每卷 < 2GiB，设备端 unzip 自动合并）
-                echo "::notice::xz/gzip still >= 2GiB, split-volume zip"
-                rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
-                      "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
-                zip -9 -s 1900m "${ROOTFS_RAW}.zip" "$ROOTFS_RAW" && COMP="${ROOTFS_RAW}.zip"
-              fi
-              [ -n "$COMP" ] || { echo "::error::rootfs $VER 无法压到 2GiB 以下"; exit 1; }
-              rm -f "$ROOTFS_RAW"
-              ROOTFS_FILE="$(basename "$COMP")"
-            fi
-            echo "::notice::rootfs $VER -> $ROOTFS_FILE ($(stat -c %s "$OUT/$ROOTFS_FILE") bytes)"
+            # 裸镜像分卷（GitHub 单文件 2GiB 限制；设备端 cat 合并，和 rk3588 一致）
+            rm -f "$ROOTFS_RAW".part*
+            split -b 1900M -d -a 2 "$ROOTFS_RAW" "$ROOTFS_RAW.part"
+            rm -f "$ROOTFS_RAW"
+            ROOTFS_FILE="$ROOTFS_RAW.part*"
+            echo "::notice::rootfs $VER -> split parts ($(ls "$OUT"/ubuntu-${VER}-server-sm7150-davinci-rootfs.img.part* | wc -l) files)"
 
             sudo umount -R "$MNT" 2>/dev/null || true
             # chroot 里可能有进程占着挂载点（EBUSY），fuser 强杀；仍不行就 lazy umount（立即解除，
@@ -715,8 +696,8 @@ jobs:
             **资产说明**
             - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区镜像（systemd-boot FAT，按屏分两份，各自激活自己的 dtb）
             - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：两个 U-Boot 镜像
-            - `ubuntu-24.04-server-sm7150-davinci-rootfs.img`：noble rootfs
-            - `ubuntu-26.04-server-sm7150-davinci-rootfs.img`：resolute rootfs
+            - `ubuntu-24.04-server-sm7150-davinci-rootfs.img.part*`：noble rootfs（分卷，`cat *.part* > img` 合并）
+            - `ubuntu-26.04-server-sm7150-davinci-rootfs.img.part*`：resolute rootfs（分卷，同上）
 
             刷机顺序（按屏选对应镜像，visionox = 维信诺屏 / samsung = 三星屏）：
             ```
@@ -726,7 +707,7 @@ jobs:
             fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
             fastboot reboot
             ```
-            rootfs 24.04 / 26.04 二选一。U-Boot 默认 USB device (gadget) 模式。
+            rootfs 24.04 / 26.04 二选一（分卷合并：`cat ubuntu-XX.04-server-sm7150-davinci-rootfs.img.part* > img`）。U-Boot 默认 USB device (gadget) 模式。
 
             已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
           RELBODY
