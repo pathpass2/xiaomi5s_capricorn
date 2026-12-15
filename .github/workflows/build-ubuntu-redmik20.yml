@@ -13,21 +13,14 @@ on:
           - "24.04"         # 只构建 24.04
           - "26.04"         # 只构建 26.04
       kernel_ref:
-        description: "Linux kernel version (sm7150-mainline/linux)"
+        description: "Linux kernel version (pathpass2/linux)"
         type: choice
         required: true
-        default: "v7.1_rc3"
+        default: "master"
         options:
-          - "v7.1_rc3"       # 最新（预发布候选版）
-          - "v6.18.0"        # 最新正式版，已实测可引导（兜底推荐）
-          - "v6.17.0_rc7"
-          - "v6.16.0_rc3"
-          - "v6.15.0_rc2"
-          - "v6.14.0"
-          - "v6.13.7"
-          - "latest"         # 自动解析仓库最新 tag（含 RC 预发布）
+          - "master"         # 主线最新（pathpass2/linux）
       uboot_ref:
-        description: "U-Boot version (sm7150-mainline/u-boot)"
+        description: "U-Boot version (pathpass2/sm7150-uboot)"
         type: choice
         required: true
         default: "tauchgang"
