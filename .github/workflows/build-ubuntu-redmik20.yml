@@ -237,8 +237,9 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p "$RUNNER_TEMP/fwusr"
-          # 仓库 firmware 有三个子路径：usr/（蓝牙）、lib/firmware/（WiFi 等）、share/——全拷
-          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/." "$RUNNER_TEMP/fwusr/"
+          # 仓库结构：firmware/usr/lib/firmware/qcom/sm7150/xiaomi/davinci/*（485 文件）
+          # 拷 usr/ 内容 -> fwusr/lib/firmware/...（chroot 里 /tmp/fwusr/lib/firmware）
+          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
           echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
