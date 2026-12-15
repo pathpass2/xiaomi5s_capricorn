@@ -41,7 +41,7 @@ env:
   TZ: Asia/Shanghai
   BOARD: rk3588-evb4-lpddr4-v10
   MNT: /mnt/rootfs
-  BUILD_IMG_SIZE: 6G       # 构建 rootfs 用的临时镜像上限（最终镜像按实际用量裁剪）
+  BUILD_IMG_SIZE: 10G      # 构建 rootfs 用的临时镜像上限（最终镜像按实际用量裁剪；firmware 包大）
   BOOT_MIB: 512            # boot 分区 512MiB
   BOOT_START_SEC: 32768    # boot 分区起始扇区 = 16MiB
   USER_NAME: pathpass2
