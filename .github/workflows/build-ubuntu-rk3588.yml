@@ -781,6 +781,11 @@ jobs:
               | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
             test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
             echo "::notice::created release $REL_ID (was deleted)"
+            # 保险：create 后强制 PATCH body（防止 create 时 body 丢失）
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
           else
             echo "::notice::existing release $REL_ID, updating body"
             curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
