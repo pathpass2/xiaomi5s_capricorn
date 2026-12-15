@@ -323,7 +323,7 @@ jobs:
             openssh-server openssh-client \
             network-manager wpasupplicant wireless-regdb rfkill iw \
             bluez bluez-tools bluetooth \
-            linux-firmware linux-base kmod initramfs-tools \
+            linux-base kmod initramfs-tools \
             usbutils i2c-tools ethtool net-tools iputils-ping \
             systemd-timesyncd zram-tools htop fdisk \
             build-essential git pkg-config libudev-dev
