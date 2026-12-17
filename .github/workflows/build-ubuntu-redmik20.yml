@@ -16,9 +16,10 @@ on:
         description: "Linux kernel version (pathpass2/linux)"
         type: choice
         required: true
-        default: "master"
+        default: "redmik20_visionox_v6.18.0"
         options:
-          - "master"         # 主线最新（pathpass2/linux）
+          - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导）
+          - "master"                      # 主线最新
       uboot_ref:
         description: "U-Boot version (pathpass2/sm7150-uboot)"
         type: choice
