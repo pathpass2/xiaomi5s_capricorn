@@ -47,7 +47,7 @@ env:
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
   BOOT_UUID: "b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31"
-  CROSS_COMPILE: aarch64-linux-gnu-
+  CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2 工具链（GITHUB_PATH 里）
 
 jobs:
   build:
