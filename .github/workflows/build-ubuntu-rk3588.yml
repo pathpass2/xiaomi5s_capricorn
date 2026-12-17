@@ -101,8 +101,10 @@ jobs:
           # 编译出的内核在这块板挂死；14.2 实测正常）。放 PATH 前面优先于 apt gcc
           wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
           tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          # GITHUB_PATH 只对后续步骤生效——当前步骤用全路径验证
+          TC="$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin"
           echo "$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin" >> "$GITHUB_PATH"
-          aarch64-none-linux-gnu-gcc --version | head -1
+          "$TC/aarch64-none-linux-gnu-gcc" --version | head -1
           # 可选包：装不上不阻塞构建（binfmt-support / android-sdk 在部分镜像不可用）
           for p in binfmt-support android-sdk-libsparse-utils; do
             sudo apt-get install -y --no-install-recommends "$p" \
