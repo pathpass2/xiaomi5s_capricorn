@@ -457,8 +457,12 @@ jobs:
           enable bluetooth.service
           PRESET
 
-          echo "=========== initramfs（boot 分区要用）==========="
+          echo "=========== initramfs（boot 分区要用；和参考 workflow 一致）==========="
+          # update_initramfs=no：后续 apt 安装不再自动重建 initramfs（避免 chroot 里
+          # 环境不一致时把 initramfs 搞坏——参考 workflow 同款）
+          sed -i 's/^update_initramfs=.*/update_initramfs=no/' /etc/initramfs-tools/update-initramfs.conf 2>/dev/null || true
           sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          locale-gen en_US.UTF-8 2>/dev/null || true
           update-initramfs -c -k "$KVER"
 
           echo "=========== 清除 snap / cloud-init ==========="
