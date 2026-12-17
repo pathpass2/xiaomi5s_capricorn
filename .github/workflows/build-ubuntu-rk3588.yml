@@ -97,6 +97,12 @@ jobs:
             qemu-user-static qemu-utils debootstrap \
             e2fsprogs dosfstools mtools \
             parted fdisk wget curl unzip zip git rsync
+          # ARM 官方工具链 14.2（参考 workflow 同款——apt 的 gcc-aarch64-linux-gnu 是 GCC 10，
+          # 编译出的内核在这块板挂死；14.2 实测正常）。放 PATH 前面优先于 apt gcc
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          echo "$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin" >> "$GITHUB_PATH"
+          aarch64-none-linux-gnu-gcc --version | head -1
           # 可选包：装不上不阻塞构建（binfmt-support / android-sdk 在部分镜像不可用）
           for p in binfmt-support android-sdk-libsparse-utils; do
             sudo apt-get install -y --no-install-recommends "$p" \
