@@ -167,6 +167,11 @@ jobs:
           cp "$RUNNER_TEMP/defconfigs/rk3588-evb4-lp4-v10_defconfig" .config
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
           ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
+          # 禁挂起：stock defconfig 不显式设 SUSPEND（Kconfig 默认 y），mainline rc6 的
+          # rk3588 S2idle 挂起在这块板死锁（vdd_gpu_s0: disabling 后卡死，无 userspace）。
+          # 服务器镜像不需要挂起——禁掉整条路径
+          ./scripts/config --disable CONFIG_SUSPEND
+          ./scripts/config --disable CONFIG_SUSPEND_FREEZER
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
           # 双保险：olddefconfig 后强制清 LOCALVERSION（fragment merge 可能覆盖）
           ./scripts/config --set-str CONFIG_LOCALVERSION ""
