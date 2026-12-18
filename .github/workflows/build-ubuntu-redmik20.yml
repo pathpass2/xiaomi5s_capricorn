@@ -746,7 +746,9 @@ jobs:
           name: Ubuntu Server for Redmi K20 (sm7150 / davinci)
           artifacts: |
             ${{ github.workspace }}/output/*
-          allowUpdates: true
+          # allowUpdates=false：ensure 步骤已建 release + PATCH body；release-action 只上传资产不更新
+          # （更新 release 元数据会 403：GITHUB_TOKEN 对同 run 刚创建的 release 的 update 权限传播问题）
+          allowUpdates: false
           removeArtifacts: true
           makeLatest: true
           commit: ${{ github.sha }}
