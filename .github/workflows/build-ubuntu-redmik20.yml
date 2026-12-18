@@ -739,17 +739,12 @@ jobs:
               -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
           fi
 
-      - name: Upload release
-        uses: ncipollo/release-action@v1
-        with:
-          tag: ${{ env.RELEASE_TAG }}
-          name: Ubuntu Server for Redmi K20 (sm7150 / davinci)
-          artifacts: |
-            ${{ github.workspace }}/output/*
-          # allowUpdates=false：ensure 步骤已建 release + PATCH body；release-action 只上传资产不更新
-          # （更新 release 元数据会 403：GITHUB_TOKEN 对同 run 刚创建的 release 的 update 权限传播问题）
-          allowUpdates: false
-          removeArtifacts: true
-          makeLatest: true
-          commit: ${{ github.sha }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload release (gh CLI; ensure step already created release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          # ensure 步骤已创建 release（含 body）；gh 只上传资产到已存在 release
+          gh release upload "$TAG" "$GITHUB_WORKSPACE"/output/* --clobber
+          echo "::notice::assets uploaded to $TAG"
