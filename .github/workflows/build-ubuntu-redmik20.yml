@@ -382,7 +382,15 @@ jobs:
           dpkg --configure -a || true
           # 断言 headers 装上了（/usr/src/linux-headers-$KVER 必须存在——
           # /lib/modules/$KVER/build 符号链接指向它，缺失则编译第三方模块失败）
-          test -d "/usr/src/linux-headers-$KVER"             || { echo "::error::headers deb 没装上（/usr/src/linux-headers-$KVER 缺失）"; exit 1; }
+          # dpkg 装不上就直接拷 headers 树兜底（/usr/src/linux-headers-$KVER 必须存在——
+          # /lib/modules/$KVER/build 符号链接指向它，缺失则编译第三方模块失败）
+          if [ ! -d "/usr/src/linux-headers-$KVER" ]; then
+            echo "::warning::headers deb 没装上，直接拷 headers 树到 /usr/src"
+            mkdir -p /usr/src
+            cp -a "$MNT/tmp/headers-src/." "/usr/src/linux-headers-$KVER/" 2>/dev/null || true
+          fi
+          test -d "/usr/src/linux-headers-$KVER" \
+            || { echo "::error::/usr/src/linux-headers-$KVER 缺失（headers 树拷入也失败）"; exit 1; }
           ls -l /usr/src/
 
           echo "=========== 内核模块 / 固件 ==========="
@@ -548,6 +556,9 @@ jobs:
             # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
             sudo cp -a "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/" 2>/dev/null || true
             ls "$MNT/tmp/debs/" | head -5
+            # headers 树（dpkg 装不上时兜底直接拷到 /usr/src）
+            sudo mkdir -p "$MNT/tmp/headers-src"
+            sudo cp -a "$RUNNER_TEMP/deb-headers/usr/src/linux-headers-$KVER/." "$MNT/tmp/headers-src/" 2>/dev/null || true
             sudo cp -a "$RUNNER_TEMP/fwusr/." "$MNT/tmp/fwusr/"
             # fastfetch 资产（root + pathpass2 账户登录自动显示）
             sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
