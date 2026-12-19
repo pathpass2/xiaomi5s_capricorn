@@ -220,13 +220,22 @@ jobs:
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
-          DH="$RUNNER_TEMP/deb-headers"; mkdir -p "$DH/usr/src/linux-headers-$KVER"
-          tar -C "$KERNEL_SRC" --exclude=.git --exclude=tools --exclude=arch/arm64/boot/dts -cf - . \
-            | tar -C "$DH/usr/src/linux-headers-$KVER" -xf -
+          DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
+          # 只拷编译外部模块必需的文件（mi5s/sm7150 验证过的做法），不是整棵源码树——
+          # 整树 deb 会超 GitHub release 单文件 2GB 上限（HTTP 422）
+          cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/Makefile" "$HD/"
+          cp -a "$KERNEL_SRC/scripts" "$HD/"
+          mkdir -p "$HD/arch/arm64"
+          cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/include" "$HD/"
+          cp -a "$KERNEL_SRC/.config" "$HD/"
           mkdir -p "$DH/DEBIAN"
           printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
-          # linux-libc-dev（用户态内核头文件，编译用户态程序用；headers 保持全源码树供编译第三方模块）
+          # linux-libc-dev（用户态内核头文件，编译用户态程序用）
           HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr/include"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
             INSTALL_HDR_PATH="$HL2/usr/include" 2>&1 | Q
