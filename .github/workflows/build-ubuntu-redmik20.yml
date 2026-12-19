@@ -326,36 +326,18 @@ jobs:
             systemd-timesyncd zram-tools htop fdisk \
             build-essential git pkg-config libudev-dev
 
-          echo "=========== WiFi / 蓝牙守护组件 ==========="
-          # pd-mapper 源码编译需要 libqrtr.h：优先 apt，缺失则从 andersson/qrtr 源码安装
-          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
-            apt-get install -y --no-install-recommends libqrtr-dev >/dev/null 2>&1 || true
-          fi
-          if ! printf '#include <libqrtr.h>\nint main(void){return 0;}\n' | cc -x c - -o /dev/null >/dev/null 2>&1; then
-            git clone --depth 1 https://github.com/andersson/qrtr.git /tmp/qrtr-dev || true
-            make -C /tmp/qrtr-dev >/dev/null 2>&1 && make -C /tmp/qrtr-dev install >/dev/null 2>&1 || true
-            ldconfig || true
-          fi
-          for p in qrtr-tools rmtfs pd-mapper tqftpserv; do
-            apt-get install -y --no-install-recommends "$p" || echo "WARN: $p not in repo"
+          echo "=========== WiFi / 蓝牙守护组件（仓库预编译 deb，实测可用）==========="
+          # 5 个 arm64 deb（qrtr / libqrtr1 / rmtfs / pd-mapper / tqftpserv）——
+          # Ubuntu 仓库没有这些包，源码编译不稳；用你验证过的预编译 deb（dpkg 安装，
+          # 自带 systemd unit + libqrtr1 依赖）
+          for f in /tmp/wifi-debs/*.deb; do
+            dpkg -i "$f" 2>/dev/null || echo "WARN: dpkg $f failed"
           done
-          build_src() {
-            local name="$1" repo="$2"
-            command -v "$name" >/dev/null 2>&1 && return 0
-            git clone --depth 1 "$repo" "/tmp/src-$name" || return 0
-            make -C "/tmp/src-$name" -j2 || return 0
-            local bin; bin=$(find "/tmp/src-$name" -maxdepth 1 -type f -name "$name" | head -n1)
-            [ -n "$bin" ] && install -m 755 "$bin" "/usr/bin/$name" || true
-            local unit; unit=$(find "/tmp/src-$name" -type f -name "$name.service" | head -n1)
-            if [ -n "$unit" ]; then
-              install -m 644 "$unit" "/lib/systemd/system/$name.service"
-              systemctl enable "$name.service" || true
-            fi
-          }
-          build_src qrtr-ns   https://github.com/andersson/qrtr.git
-          build_src rmtfs     https://github.com/andersson/rmtfs.git
-          build_src pd-mapper https://github.com/andersson/pd-mapper.git
-          build_src tqftpserv https://github.com/andersson/tqftpserv.git
+          depmod -a 2>/dev/null || true
+          for s in qrtr-ns rmtfs pd-mapper tqftpserv; do
+            systemctl enable "$s.service" 2>/dev/null || true
+          done
+          command -v qrtr-ns >/dev/null && command -v rmtfs >/dev/null && command -v pd-mapper >/dev/null && command -v tqftpserv >/dev/null             || { echo "::error::WiFi 组件没装上（qrtr-ns/rmtfs/pd-mapper/tqftpserv 缺失）"; exit 1; }
 
           echo "=========== bootmac ==========="
           git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac
@@ -597,6 +579,9 @@ jobs:
             # headers 树（dpkg 装不上时兜底直接拷到 /usr/src）
             sudo mkdir -p "$MNT/tmp/headers-src"
             sudo cp -a "$RUNNER_TEMP/deb-headers/usr/src/linux-headers-$KVER/." "$MNT/tmp/headers-src/" 2>/dev/null || true
+            # WiFi/蓝牙组件 deb（sm7150/wifi-debs/，实测可用）
+            sudo mkdir -p "$MNT/tmp/wifi-debs"
+            sudo cp -a "$GITHUB_WORKSPACE/sm7150/wifi-debs/." "$MNT/tmp/wifi-debs/"
             sudo cp -a "$RUNNER_TEMP/fwusr/." "$MNT/tmp/fwusr/"
             # fastfetch 资产（root + pathpass2 账户登录自动显示）
             sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
