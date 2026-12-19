@@ -39,7 +39,7 @@ env:
   TZ: Asia/Shanghai
   DEVICE: davinci
   MNT: /mnt/rootfs
-  IMG_SIZE: 10G      # rootfs 临时镜像上限：headers 树 + modules + firmware + 内核 deb 会超 5G；最终镜像按实际用量裁剪
+  IMG_SIZE: 5G
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
   CROSS_COMPILE: aarch64-linux-gnu-
@@ -187,13 +187,22 @@ jobs:
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
-          DH="$RUNNER_TEMP/deb-headers"; mkdir -p "$DH/usr/src/linux-headers-$KVER"
-          tar -C "$KERNEL_SRC" --exclude=.git --exclude=tools --exclude=arch/arm64/boot/dts -cf - . \
-            | tar -C "$DH/usr/src/linux-headers-$KVER" -xf -
+          DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
+          # 只拷编译外部模块必需的文件（mi5s 验证过的做法），不是整棵源码树——
+          # 整树 tar 进去会让 headers deb + rootfs 撑爆镜像
+          cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/Makefile" "$HD/"
+          cp -a "$KERNEL_SRC/scripts" "$HD/"
+          mkdir -p "$HD/arch/arm64"
+          cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/include" "$HD/"
+          cp -a "$KERNEL_SRC/.config" "$HD/"
           mkdir -p "$DH/DEBIAN"
           printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
-          # linux-libc-dev（用户态内核头文件，编译用户态程序用；headers 保持全源码树供编译第三方模块）
+          # linux-libc-dev（用户态内核头文件，编译用户态程序用）
           HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr/include"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
             INSTALL_HDR_PATH="$HL2/usr/include"
@@ -380,19 +389,12 @@ jobs:
           dpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true
           dpkg -i /tmp/debs/linux-image-*.deb 2>/dev/null || true
           dpkg --configure -a || true
-          dpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true
+          dpkg -i /tmp/debs/linux-headers-*.deb
           dpkg --configure -a || true
-          # 断言 headers 装上了（/usr/src/linux-headers-$KVER 必须存在——
+          # 断言 headers deb 装上了（/usr/src/linux-headers-$KVER 必须存在——
           # /lib/modules/$KVER/build 符号链接指向它，缺失则编译第三方模块失败）
-          # dpkg 装不上就直接拷 headers 树兜底（/usr/src/linux-headers-$KVER 必须存在——
-          # /lib/modules/$KVER/build 符号链接指向它，缺失则编译第三方模块失败）
-          if [ ! -d "/usr/src/linux-headers-$KVER" ]; then
-            echo "::warning::headers deb 没装上，直接拷 headers 树到 /usr/src"
-            mkdir -p /usr/src
-            cp -a "$MNT/tmp/headers-src/." "/usr/src/linux-headers-$KVER/" 2>/dev/null || true
-          fi
           test -d "/usr/src/linux-headers-$KVER" \
-            || { echo "::error::/usr/src/linux-headers-$KVER 缺失（headers 树拷入也失败）"; exit 1; }
+            || { echo "::error::headers deb 未装上 /usr/src/linux-headers-$KVER"; exit 1; }
           ls -l /usr/src/
 
           echo "=========== 内核模块 / 固件 ==========="
@@ -598,9 +600,7 @@ jobs:
             # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
             sudo cp -a "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/" 2>/dev/null || true
             ls "$MNT/tmp/debs/" | head -5
-            # headers 树（dpkg 装不上时兜底直接拷到 /usr/src）
-            sudo mkdir -p "$MNT/tmp/headers-src"
-            sudo cp -a "$RUNNER_TEMP/deb-headers/usr/src/linux-headers-$KVER/." "$MNT/tmp/headers-src/" 2>/dev/null || true
+            # headers 由 /tmp/debs/linux-headers-*.deb 在 chroot 内 dpkg 安装（精简 deb，非整树）
             # WiFi/蓝牙组件 deb（sm7150/wifi-debs/，实测可用）
             sudo mkdir -p "$MNT/tmp/wifi-debs"
             sudo cp -a "$GITHUB_WORKSPACE/sm7150/wifi-debs/." "$MNT/tmp/wifi-debs/"
@@ -618,7 +618,7 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             sudo chroot "$MNT" systemctl enable kb-toggle.service 2>/dev/null || true
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/headers-src" "$MNT/tmp/fastfetch" "$MNT/tmp/wifi-debs" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/wifi-debs" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
             set +e; e2fsck -f -y root.img; rc=$?; set -e
