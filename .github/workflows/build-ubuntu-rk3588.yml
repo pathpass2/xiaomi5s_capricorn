@@ -820,5 +820,5 @@ jobs:
           set -euxo pipefail
           TAG="${{ env.RELEASE_TAG }}"
           # ensure 步骤已创建 release（含 body）；gh 只上传资产到已存在 release
-          gh release upload "$TAG" "${{ github.workspace }}/output"/output/* --clobber
+          gh release upload "$TAG" "${{ github.workspace }}/output/* --clobber
           echo "::notice::assets uploaded to $TAG"
