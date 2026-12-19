@@ -340,21 +340,27 @@ jobs:
           command -v qrtr-ns >/dev/null && command -v rmtfs >/dev/null && command -v pd-mapper >/dev/null && command -v tqftpserv >/dev/null             || { echo "::error::WiFi 组件没装上（qrtr-ns/rmtfs/pd-mapper/tqftpserv 缺失）"; exit 1; }
 
           echo "=========== bootmac ==========="
+          # 与实测可正常运行的 sm7150 / Fedora 系统保持一致：
+          # 用非模板 bootmac-bluetooth.service（ExecStart=/usr/bin/bootmac --bluetooth,
+          # PartOf=bluetooth.target, WantedBy=bluetooth.target），由 bluetooth.target.wants 软链触发。
+          # 不使用 pmos 的 udev rules —— 实测正常系统里并没有装 90-bootmac*.rules。
           git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/bootmac.git /tmp/bootmac
           install -m 755 /tmp/bootmac/bootmac /usr/bin/bootmac
-          cat > /lib/systemd/system/bootmac@.service <<'SERVICE'
+          cat > /lib/systemd/system/bootmac-bluetooth.service <<'SERVICE'
           [Unit]
-          Description=Set %i MAC address
-          After=bluetooth.target
+          Description=Set Bluetooth Mac Address
+          PartOf=bluetooth.target
+
           [Service]
           Type=oneshot
           RemainAfterExit=yes
-          ExecStart=/usr/bin/bootmac --%i
+          ExecStart=/usr/bin/bootmac --bluetooth
+
+          [Install]
+          WantedBy=bluetooth.target
           SERVICE
-          cp /tmp/bootmac/bootmac-bluetooth.rules /etc/udev/rules.d/90-bootmac-bluetooth.rules
-          cp /tmp/bootmac/bootmac-wifi.rules /etc/udev/rules.d/90-bootmac-wifi.rules
           mkdir -p /etc/systemd/system/bluetooth.target.wants
-          ln -sf /lib/systemd/system/bootmac@.service /etc/systemd/system/bluetooth.target.wants/bootmac@bluetooth.service
+          ln -sf /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service
 
           echo "=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）==========="
           dpkg -i /tmp/debs/linux-libc-dev-*.deb 2>/dev/null || true
@@ -404,11 +410,13 @@ jobs:
           ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
           GETTY
           # ttyGS0（USB gadget 串口）：autologin root——console=ttyGS0 的登录入口
-          mkdir -p /etc/systemd/system/getty@ttyGS0.service.d
-          cat > /etc/systemd/system/getty@ttyGS0.service.d/override.conf <<'GETTY0'
+          # 必须用 serial-getty@（cmdline console=ttyGS0 触发的是它，不是 getty@），
+          # 与正常运行的系统和 mi5s workflow 一致；--local-line 避免等载波。
+          mkdir -p /etc/systemd/system/serial-getty@ttyGS0.service.d
+          cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
           [Service]
           ExecStart=
-          ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+          ExecStart=-/sbin/agetty --autologin root --local-line --keep-baud 115200,57600,38400,9600 %I $TERM
           GETTY0
 
           echo "=========== 网络 / 时区 ==========="
@@ -472,7 +480,7 @@ jobs:
 
           echo "=========== 开机自启 ==========="
           systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service usb-gadget.service
-          for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
+          for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac-bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
           mkdir -p /etc/systemd/system-preset
@@ -481,7 +489,7 @@ jobs:
           enable rmtfs.service
           enable pd-mapper.service
           enable tqftpserv.service
-          enable bootmac@bluetooth.service
+          enable bootmac-bluetooth.service
           enable bluetooth.service
           PRESET
 
@@ -498,7 +506,7 @@ jobs:
           rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
           echo "=========== 断言 ==========="
-          for f in /usr/bin/bootmac /lib/modules/"$KVER" /etc/udev/rules.d/90-bootmac-bluetooth.rules /boot/initrd.img-"$KVER"; do
+          for f in /usr/bin/bootmac /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
           for p in snapd cloud-init; do
