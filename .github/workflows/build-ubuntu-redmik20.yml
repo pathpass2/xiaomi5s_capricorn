@@ -150,14 +150,22 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           grep -q "^# CONFIG_LOCALVERSION_AUTO is not set" .config \
             || { echo "::error::LOCALVERSION_AUTO 仍开启（版本号会带 +）"; exit 1; }
+          # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            Image vmlinuz.efi modules
-          # 只编 sm7150 开头的 dtb（全量 dtbs 会在 master 的坏 dts 上挂：eliza-cqs-evk 缺头文件）
+            Image Image.gz modules vmlinuz.efi
+          # 编全部 7 个 sm7150-xiaomi*.dtb（与参考 workflow 的 make dtbs 输出一致）：
+          # davinci-samsung / davinci-visionox / surya-huaxing / surya-tianma /
+          # sweet / toco / tucana。不跑全量 dtbs——master 的 eliza-cqs-evk 缺头文件会挂。
           # 顶层 Makefile 的 %.dtb 规则会加 $(dtstree)/ 前缀——传 dtstree 相对路径（qcom/...），
           # 传全路径 arch/arm64/boot/dts/... 会翻倍找不到
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            qcom/sm7150-xiaomi-davinci-samsung.dtb \
             qcom/sm7150-xiaomi-davinci-visionox.dtb \
-            qcom/sm7150-xiaomi-davinci-samsung.dtb
+            qcom/sm7150-xiaomi-surya-huaxing.dtb \
+            qcom/sm7150-xiaomi-surya-tianma.dtb \
+            qcom/sm7150-xiaomi-sweet.dtb \
+            qcom/sm7150-xiaomi-toco.dtb \
+            qcom/sm7150-xiaomi-tucana.dtb
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
@@ -174,7 +182,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
-          cp arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-*.dtb "$DM/usr/lib/modules/$KVER/dtb/qcom/" 2>/dev/null || true
+          cp arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb "$DM/usr/lib/modules/$KVER/dtb/qcom/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
@@ -245,9 +253,15 @@ jobs:
           mkdir -p "$BUILD/boot/efi/boot" "$BUILD/boot/dtbs/qcom" "$BUILD/boot/loader/entries"
           cp "$GITHUB_WORKSPACE/sm7150/bootaa64.efi" "$BUILD/boot/efi/boot/"
           cp "$KERNEL_SRC/arch/arm64/boot/vmlinuz.efi" "$BUILD/boot/linux.efi"
-          gzip -c "$KERNEL_SRC/arch/arm64/boot/Image" > "$BUILD/boot/vmlinuz"
-          cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-visionox.dtb" "$BUILD/boot/dtbs/qcom/"
-          cp "$KERNEL_SRC/arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-samsung.dtb" "$BUILD/boot/dtbs/qcom/"
+          # 与参考 workflow 一致：vmlinuz 直接用编译产物 Image.gz（已 gzip 压缩）
+          cp "$KERNEL_SRC/arch/arm64/boot/Image.gz" "$BUILD/boot/vmlinuz"
+          # 全部 7 个 sm7150-xiaomi*.dtb 都放进 boot（结构对齐参考 workflow）
+          cp "$KERNEL_SRC"/arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb "$BUILD/boot/dtbs/qcom/"
+          test "$(find "$BUILD/boot/dtbs/qcom" -name 'sm7150-xiaomi-*.dtb' | wc -l)" -eq 7 \
+            || { echo "::error::boot 分区 dtb 数量不是 7"; exit 1; }
+          # config 文件名带版本号（参考 workflow：config-6.18.0）
+          cp "$KERNEL_SRC/.config" "$BUILD/boot/config-$KVER"
+          cp "$KERNEL_SRC/System.map" "$BUILD/boot/System.map-$KVER"
           cp "$GITHUB_WORKSPACE/sm7150/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
@@ -647,8 +661,7 @@ jobs:
         run: |
           set -euxo pipefail
           A="$RUNNER_TEMP/assets"; mkdir -p "$A"
-          cp "$KERNEL_SRC/System.map" "$BOOT_BUILD/boot/System.map" 2>/dev/null || true
-          cp "$KERNEL_SRC/.config" "$BOOT_BUILD/boot/config" 2>/dev/null || true
+          # config-$KVER / System.map-$KVER 已在 staging 阶段放入 boot（两份变体都有）
           # 每个屏变体各打一个 boot.img（各自激活自己的 dtb）
           for pair in "visionox:$BOOT_BUILD" "samsung:$BOOT_BUILD_SAMSUNG"; do
             panel="${pair%%:*}"; build="${pair#*:}"
