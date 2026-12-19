@@ -380,7 +380,10 @@ jobs:
           dpkg --configure -a || true
           dpkg -i /tmp/debs/linux-headers-*.deb 2>/dev/null || true
           dpkg --configure -a || true
-          ls -l /usr/src/ 2>/dev/null || true
+          # 断言 headers 装上了（/usr/src/linux-headers-$KVER 必须存在——
+          # /lib/modules/$KVER/build 符号链接指向它，缺失则编译第三方模块失败）
+          test -d "/usr/src/linux-headers-$KVER"             || { echo "::error::headers deb 没装上（/usr/src/linux-headers-$KVER 缺失）"; exit 1; }
+          ls -l /usr/src/
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
