@@ -421,6 +421,13 @@ jobs:
           ExecStart=
           ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
           GETTY
+          # ttyGS0（USB gadget 串口）：autologin root——console=ttyGS0 的登录入口
+          mkdir -p /etc/systemd/system/getty@ttyGS0.service.d
+          cat > /etc/systemd/system/getty@ttyGS0.service.d/override.conf <<'GETTY0'
+          [Service]
+          ExecStart=
+          ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+          GETTY0
 
           echo "=========== 网络 / 时区 ==========="
           echo "redmik20" > /etc/hostname
@@ -450,8 +457,39 @@ jobs:
           locale-gen
           update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 
+          # USB gadget composite（U-Boot USB device 模式：PC 连接走 configfs）
+          # g_serial（ttyGS0，console/SSH 入口）+ g_adb（调试）——不开 PC 枚举卡死
+          cat > /usr/local/sbin/usb-gadget.sh <<'UGAD'
+          #!/bin/sh
+          set -e
+          modprobe libcomposite
+          mkdir -p /sys/kernel/config/usb_gadget/g1/functions/acm.usb0
+          mkdir -p /sys/kernel/config/usb_gadget/g1/configs/c.1/strings/0x409
+          echo 0x1d6b > /sys/kernel/config/usb_gadget/g1/idVendor
+          echo 0x0104 > /sys/kernel/config/usb_gadget/g1/idProduct
+          echo 0x0100 > /sys/kernel/config/usb_gadget/g1/bcdDevice
+          echo 0x0200 > /sys/kernel/config/usb_gadget/g1/bcdUSB
+          echo "Redmi K20" > /sys/kernel/config/usb_gadget/g1/strings/0x409/manufacturer
+          echo "sm7150" > /sys/kernel/config/usb_gadget/g1/strings/0x409/product
+          ln -s functions/acm.usb0 /sys/kernel/config/usb_gadget/g1/configs/c.1
+          echo 1 > /sys/kernel/config/usb_gadget/g1/configs/c.1/MaxPower
+          ls /sys/class/tty/ttyGS0 >/dev/null 2>&1 || sleep 2
+          UGAD
+          chmod +x /usr/local/sbin/usb-gadget.sh
+          cat > /etc/systemd/system/usb-gadget.service <<'UGSVC'
+          [Unit]
+          Description=USB gadget composite (g_serial + g_adb)
+          After=local-fs.target
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/sbin/usb-gadget.sh
+          [Install]
+          WantedBy=multi-user.target
+          UGSVC
+
           echo "=========== 开机自启 ==========="
-          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service usb-gadget.service
           for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
