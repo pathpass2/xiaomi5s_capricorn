@@ -39,7 +39,7 @@ env:
   TZ: Asia/Shanghai
   DEVICE: davinci
   MNT: /mnt/rootfs
-  IMG_SIZE: 5G
+  IMG_SIZE: 10G      # rootfs 临时镜像上限：headers 树 + modules + firmware + 内核 deb 会超 5G；最终镜像按实际用量裁剪
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
   CROSS_COMPILE: aarch64-linux-gnu-
@@ -618,7 +618,7 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             sudo chroot "$MNT" systemctl enable kb-toggle.service 2>/dev/null || true
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/headers-src" "$MNT/tmp/fastfetch" "$MNT/tmp/wifi-debs" "$MNT/tmp/configure-chroot.sh"
 
             # 文件系统完整性校验
             set +e; e2fsck -f -y root.img; rc=$?; set -e
