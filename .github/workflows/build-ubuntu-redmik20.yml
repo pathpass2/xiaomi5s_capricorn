@@ -457,6 +457,9 @@ jobs:
           echo "=========== initramfs ==========="
           sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
           update-initramfs -c -k "$KVER"
+          # initramfs 拷进 boot staging（参考 workflow：boot 分区根下 initramfs，pmos.conf initrd 行加载）
+          cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD/boot/initramfs" 2>/dev/null || true
+          cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD_SAMSUNG/boot/initramfs" 2>/dev/null || true
 
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
