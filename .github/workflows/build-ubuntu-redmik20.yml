@@ -140,40 +140,21 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
-          # 用仓库 sm7150/sm7150_defconfig（pathpass2/linux 完整版，含 ARCH_QCOM=y）
-          cp "$GITHUB_WORKSPACE/sm7150/sm7150_defconfig" .config
-          # 打开 EFI 相关选项（u-boot 通过 EFI stub 引导 linux.efi）
+          # 完全按参考 workflow redmik20_visionox_v6.18.0.yml 配置内核：
+          # 用内核源码自带的 sm7150_defconfig + 参考的 6 项 EFI 配置，其它一律不改
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150_defconfig
           ./scripts/config --set-val CONFIG_EFI y
           ./scripts/config --set-val CONFIG_EFI_STUB y
-          ./scripts/config --set-val CONFIG_EFI_GENERIC_STUB y
-          ./scripts/config --set-val CONFIG_EFI_ZBOOT y
-          ./scripts/config --set-val CONFIG_FB_EFI n
-          # 清空 LOCALVERSION，保证版本号干净（必须在构建前改）
-          ./scripts/config --set-str CONFIG_LOCALVERSION ""
-          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
+          ./scripts/config --set-val CONFIG_EFI_GENERIC_STUB_INITRD_CMDLINE_LOADER y
+          ./scripts/config --set-val CONFIG_ARM64_EFI y
+          ./scripts/config --set-val CONFIG_EFI_VARS y
+          ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
-          # 双保险：olddefconfig 后强制清 LOCALVERSION（fragment merge 可能覆盖）
-          ./scripts/config --set-str CONFIG_LOCALVERSION ""
-          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
-          grep -q "^# CONFIG_LOCALVERSION_AUTO is not set" .config \
-            || { echo "::error::LOCALVERSION_AUTO 仍开启（版本号会带 +）"; exit 1; }
           # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image Image.gz modules vmlinuz.efi
-          # 编全部 7 个 sm7150-xiaomi*.dtb（与参考 workflow 的 make dtbs 输出一致）：
-          # davinci-samsung / davinci-visionox / surya-huaxing / surya-tianma /
-          # sweet / toco / tucana。不跑全量 dtbs——master 的 eliza-cqs-evk 缺头文件会挂。
-          # 顶层 Makefile 的 %.dtb 规则会加 $(dtstree)/ 前缀——传 dtstree 相对路径（qcom/...），
-          # 传全路径 arch/arm64/boot/dts/... 会翻倍找不到
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            qcom/sm7150-xiaomi-davinci-samsung.dtb \
-            qcom/sm7150-xiaomi-davinci-visionox.dtb \
-            qcom/sm7150-xiaomi-surya-huaxing.dtb \
-            qcom/sm7150-xiaomi-surya-tianma.dtb \
-            qcom/sm7150-xiaomi-sweet.dtb \
-            qcom/sm7150-xiaomi-toco.dtb \
-            qcom/sm7150-xiaomi-tucana.dtb
+          # 与参考 workflow 一致：make dtbs（编全部 dtb）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" dtbs
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
@@ -279,7 +260,8 @@ jobs:
           # config 文件名带版本号（参考 workflow：config-6.18.0）
           cp "$KERNEL_SRC/.config" "$BUILD/boot/config-$KVER"
           cp "$KERNEL_SRC/System.map" "$BUILD/boot/System.map-$KVER"
-          cp "$GITHUB_WORKSPACE/sm7150/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
+          # 与参考 workflow 一致：用内核源码仓库自带的 pmos.conf（含 console/dtb/initrd 行）
+          cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
