@@ -42,7 +42,7 @@ env:
   IMG_SIZE: 5G
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
-  CROSS_COMPILE: aarch64-linux-gnu-
+  CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2（下方 Install 步骤下载并加 PATH；apt 的 aarch64-linux-gnu- 是 GCC 11，内核/U-Boot 启动挂死）
 
 jobs:
   build:
@@ -78,6 +78,14 @@ jobs:
             qemu-user-static binfmt-support qemu-utils \
             android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
             wget curl unzip zip git rsync
+          # ARM 官方工具链 14.2（与能正常启动的参考 workflow 同款）——apt 的
+          # aarch64-linux-gnu- 是 GCC 11.4，编出的内核/U-Boot 在 sm7150 启动早期挂死
+          # （黑屏、USB gadget 不枚举）。放 PATH 最前面，优先于 apt 的交叉编译器。
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          TC="$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin"
+          echo "$TC" >> "$GITHUB_PATH"
+          "$TC/aarch64-none-linux-gnu-gcc" --version | head -1
 
       - name: Ensure aarch64 binfmt handler
         run: |
