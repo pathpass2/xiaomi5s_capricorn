@@ -59,13 +59,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Stage trimmed defconfig (from live board config)
-        run: |
-          set -euxo pipefail
-          mkdir -p "$RUNNER_TEMP/defconfigs"
-          cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig"              "$RUNNER_TEMP/defconfigs/"
-          wc -l "$RUNNER_TEMP/defconfigs/"*
-
       - name: Install host dependencies
         run: |
           set -euxo pipefail
@@ -94,6 +87,7 @@ jobs:
             libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
             liblz4-tool python3-pyelftools \
             debhelper libelf-dev libdw-dev \
+            initramfs-tools busybox-static \
             qemu-user-static qemu-utils debootstrap \
             e2fsprogs dosfstools mtools \
             parted fdisk wget curl unzip zip git rsync
@@ -110,6 +104,36 @@ jobs:
             sudo apt-get install -y --no-install-recommends "$p" \
               || echo "::warning::optional package $p unavailable, skipping"
           done
+
+      - name: Install Dependencies
+        run: |
+          set -euxo pipefail
+          # 照抄参考 rk3588-evb4-lpddr4-v10.yml 的 Install Dependencies（不改动）
+          sudo apt-get update
+          sudo apt-get install -y \
+            device-tree-compiler \
+            u-boot-tools \
+            libssl-dev \
+            bc \
+            flex \
+            bison \
+            libncurses-dev \
+            initramfs-tools \
+            busybox-static
+          sudo -E apt-get -y install $(curl -fsSL https://tinyurl.com/ubuntu2204-build-armbian)
+
+      - name: Install Latest LZ4
+        run: |
+          set -euxo pipefail
+          # 参考 rk3588-evb4-lpddr4-v10.yml：make ...img 的 Image.lz4 需要新版 lz4
+          LZ4_LATEST=$(curl -s https://api.github.com/repos/lz4/lz4/releases/latest | grep 'tarball_url' | cut -d\" -f4)
+          wget "$LZ4_LATEST" -O lz4-latest.tar.gz
+          tar -xzf lz4-latest.tar.gz
+          cd lz4-lz4-*
+          make -j"$(nproc)"
+          sudo make install
+          sudo ldconfig
+          lz4 --version
 
       - name: Ensure aarch64 binfmt handler
         run: |
@@ -152,38 +176,35 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$RUNNER_TEMP"
-          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
+          # 参考 rk3588-evb4-lpddr4-v10.yml 用 checkout submodules: true，这里等价加 --recurse-submodules，
+          # 否则 make dtbs 会因缺头文件失败
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
           echo "KERNEL_SRC=$RUNNER_TEMP/kernel" >> "$GITHUB_ENV"
           echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
 
-      - name: Configure and build kernel (vmlinux / Image / dtbs / modules)
+      - name: Fix Script Permissions
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 参考 rk3588-evb4-lpddr4-v10.yml：make ...img 要调用这些脚本，必须可执行
+          find . -type f -name "*.sh" -exec chmod +x {} \;
+          find . -type f -name "mkimg" -exec chmod +x {} \;
+          find . -type f -name "resource_tool" -exec chmod +x {} \;
+          find . -type f -name "mkbootimg" -exec chmod +x {} \;
+          find . -type f -name "repack-bootimg" -exec chmod +x {} \;
+          chmod +x ./scripts/*
+
+      - name: Configure and build kernel (rk3588_defconfig / boot.img / Image / dtbs / modules)
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
           # make 调试输出（Considering target file / No need to remake 等）过滤掉，错误行保留
           Q() { grep -vE "Considering target file|Looking for an implicit rule|No implicit rule found|Finished prerequisites of target|No recipe for|No need to remake|is older than target|Must remake target|Successfully remade|Implicit rule search|Trying implicit rule|No rules found|Invoking recipe|Reading makefiles|Updating goal|Checking if|Considering prerequisite|Prerequisite .* is older|newest prerequisite|Target .* does not exist|No need to|Successfully remade"; }
-          # 裁剪版 defconfig（板子实拉配置裁掉 1060 项：调试/摄像头/罕见文件系统/USB gadget 等）
-          cp "$RUNNER_TEMP/defconfigs/rk3588-evb4-lp4-v10_defconfig" .config
-          ./scripts/config --set-str CONFIG_LOCALVERSION ""
-          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
-          # 双保险：olddefconfig 后强制清 LOCALVERSION（fragment merge 可能覆盖）
-          ./scripts/config --set-str CONFIG_LOCALVERSION ""
-          ./scripts/config --disable CONFIG_LOCALVERSION_AUTO
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig 2>&1 | Q
-          grep -q "^# CONFIG_LOCALVERSION_AUTO is not set" .config \
-            || { echo "::error::LOCALVERSION_AUTO 仍开启（版本号会带 +）"; exit 1; }
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            vmlinux Image modules 2>&1 | Q
-          # dtb 后处理（参考 workflow 同款）：删 mmcblk0p3 节点（镜像只有 p1/p2，dtb 声明了
-          # 不存在的 p3；参考 workflow 用 dtc roundtrip + sed 删掉）
-          dtc -I dtb -O dts arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb \
-            -o /tmp/rk3588.dts 2>/dev/null || true
-          sed -i '/mmcblk0p3/d' /tmp/rk3588.dts 2>/dev/null || true
-          dtc -I dts -O dtb /tmp/rk3588.dts \
-            -o arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb 2>/dev/null || true
-          # 只编译 rk3588 系列 dtb：主线 px30 设备树引用缺失头文件会让 make dtbs 整体失败
+          # 完全按参考 rk3588-evb4-lpddr4-v10.yml：源码自带 rk3588_defconfig，config 一字不改
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
+          # dtb 只编译 rk3588 系列（不要全量 make dtbs：px30/rk3399 等无关板子头文件解析会失败）
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
           RK3588_DTBS=""
           for dts in rk3588*.dts; do
@@ -193,9 +214,20 @@ jobs:
           cd "$KERNEL_SRC"
           echo "::notice::rk3588 dtbs:$RK3588_DTBS"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" $RK3588_DTBS 2>&1 | Q
+          # 参考用 make ...img 产出 Rockchip boot.img（依赖 scripts/mkimg + Image.lz4，已装新版 lz4 / 脚本已 chmod）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+            rk3588-evb4-lpddr4-v10.img 2>&1 | Q
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules" 2>&1 | Q
+          # 参考产出：boot.img -> rk3588-evb4-lpddr4-v10-boot-${KVER}.img
+          cp -f boot.img "$RUNNER_TEMP/rk3588-evb4-lpddr4-v10-boot-${KVER}.img"
+          # dtb 后处理（参考 edit armbian_dtb 同款）：删 mmcblk0p3 节点
+          dtc -I dtb -O dts arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb \
+            -o /tmp/rk3588.dts 2>/dev/null || true
+          sed -i '/mmcblk0p3/d' /tmp/rk3588.dts 2>/dev/null || true
+          dtc -I dts -O dtb /tmp/rk3588.dts \
+            -o arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb 2>/dev/null || true
           # 参考小米5s：bindeb-pkg 产出正规 deb（linux-headers / linux-image /
           # linux-libc-dev），rootfs 里用 dpkg 安装，/usr/src/linux-headers-* 正规可用
           # 只留 rk3588 的 dtb（上面 $RK3588_DTBS 已编）；全量 make dtbs 会编 px30/rk3399
@@ -206,6 +238,7 @@ jobs:
           # KVER 从实际 modules 目录推导（make kernelversion 少了构建加的 "+" 后缀）
           # 和小米5s一致：从 kernel.release 读干净版本号
           KVER=$(cat "$KERNEL_SRC/include/config/kernel.release" | sed -E 's/[+].*$//; s/-dirty$//')
+          echo "KVER=$KVER" >> "$GITHUB_ENV"
           # modules 目录名可能带 + 后缀，统一改名对齐
           MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
           MODNAME=$(basename "$MODDIR")
@@ -248,6 +281,104 @@ jobs:
           test -s arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
           ls -lh arch/arm64/boot/Image \
             arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
+
+      - name: Set armbian_path
+        run: |
+          set -euxo pipefail
+          # 参考 rk3588-evb4-lpddr4-v10.yml 的 boot 产物路径（runner 侧 $RUNNER_TEMP 下）
+          echo "armbian_path=$RUNNER_TEMP/armbian_boot" >> "$GITHUB_ENV"
+          echo "dtb_path=$RUNNER_TEMP/dtbs" >> "$GITHUB_ENV"
+          echo "armbian_file_path=$RUNNER_TEMP/armbian_boot_files" >> "$GITHUB_ENV"
+
+      - name: Prepare chroot directories
+        run: |
+          set -euxo pipefail
+          sudo mkdir -p /mnt/chroot/lib/modules
+          sudo mkdir -p /mnt/chroot/usr/src
+          # 参考用 tar 解压的 headers 目录；这里唯一改动：用 deb 组装出的 headers 目录
+          sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER" /mnt/chroot/lib/modules/
+          sudo cp -a "$RUNNER_TEMP/deb-headers/usr/src/linux-headers-$KVER" /mnt/chroot/usr/src/
+          # 参考 Build Kernel 同款：修 build 符号链接指向 chroot 内的 headers 目录
+          sudo rm -f "/mnt/chroot/lib/modules/$KVER/build" "/mnt/chroot/lib/modules/$KVER/source"
+          sudo ln -sf "/usr/src/linux-headers-$KVER" "/mnt/chroot/lib/modules/$KVER/build"
+
+      - name: Install chroot dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y debootstrap qemu-user-static initramfs-tools u-boot-tools
+
+      - name: Setup chroot base system
+        run: |
+          set -euxo pipefail
+          sudo debootstrap --arch=arm64 --variant=minbase jammy /mnt/chroot http://ports.ubuntu.com/
+          sudo cp /usr/bin/qemu-aarch64-static /mnt/chroot/usr/bin/
+          sudo cp /etc/resolv.conf /mnt/chroot/etc/
+          sudo mount -t proc proc /mnt/chroot/proc
+          sudo mount -t sysfs sys /mnt/chroot/sys
+          sudo mount -o bind /dev /mnt/chroot/dev
+
+      - name: Pre-configure chroot environment
+        run: |
+          set -euxo pipefail
+          sudo chroot /mnt/chroot /bin/bash <<'PREEOF'
+          echo "deb http://ports.ubuntu.com/ubuntu-ports jammy main universe multiverse" > /etc/apt/sources.list
+          echo "deb http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe multiverse" >> /etc/apt/sources.list
+          echo "deb http://ports.ubuntu.com/ubuntu-ports jammy-security main universe multiverse" >> /etc/apt/sources.list
+          apt-get update -y
+          PREEOF
+
+      - name: Build initrd in chroot
+        run: |
+          set -euxo pipefail
+          sudo chroot /mnt/chroot /bin/bash <<'EOF'
+          apt-get install -y --no-install-recommends \
+            locales \
+            dialog \
+            apt-utils \
+            initramfs-tools \
+            u-boot-tools \
+            busybox-static \
+            kmod \
+            linux-base
+          echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
+          /usr/sbin/locale-gen en_US.UTF-8
+          mkdir -p /boot
+          [[ -f "/etc/initramfs-tools/update-initramfs.conf" ]] && sed -i "s|^update_initramfs=.*|update_initramfs=no|g" /etc/initramfs-tools/update-initramfs.conf
+          [[ -f "/etc/initramfs-tools/initramfs.conf" ]] && sed -i "s|^COMPRESS=.*|COMPRESS=gzip|g" /etc/initramfs-tools/initramfs.conf
+          update-initramfs -c -k ${{ env.KVER }}
+          /usr/bin/mkimage -A arm64 -O linux -T ramdisk -C gzip -a 0 -e 0 -n uInitrd \
+            -d /boot/initrd.img-${{ env.KVER }} /boot/uInitrd-${{ env.KVER }}
+          ls -lh /boot/initrd.img-${{ env.KVER }} /boot/uInitrd-${{ env.KVER }}
+          EOF
+
+      - name: copy initrd.img uInitrd
+        run: |
+          set -euxo pipefail
+          mkdir -p "$armbian_file_path"
+          sudo cp /mnt/chroot/boot/initrd.img-${{ env.KVER }} "$armbian_file_path"/
+          sudo cp /mnt/chroot/boot/uInitrd-${{ env.KVER }} "$armbian_file_path"/
+          sudo chown -R runner:runner "$armbian_file_path"/
+          ls -lh "$armbian_file_path"
+
+      - name: Clean chroot
+        run: |
+          set -euxo pipefail
+          sudo umount /mnt/chroot/dev 2>/dev/null || true
+          sudo umount /mnt/chroot/proc 2>/dev/null || true
+          sudo umount /mnt/chroot/sys 2>/dev/null || true
+          sudo rm -rf /mnt/chroot
+
+      - name: cp armbian_boot_file
+        run: |
+          set -euxo pipefail
+          cp -a "$KERNEL_SRC/arch/arm64/boot/Image" "$armbian_file_path/vmlinuz-${{ env.KVER }}"
+          cp -a "$KERNEL_SRC/System.map" "$armbian_file_path/System.map-${{ env.KVER }}"
+          cp -a "$KERNEL_SRC/.config" "$armbian_file_path/config-${{ env.KVER }}"
+          cd "$armbian_file_path"
+          sudo chown -R runner:runner "$armbian_file_path"/
+          tar -zcf "boot-${{ env.KVER }}.tar.gz" *
+          ls -lh "$armbian_file_path"
 
       - name: Clone U-Boot source
         run: |
@@ -632,9 +763,11 @@ jobs:
             ROOTFS_IMG="$OUT/rootfs-${VER}.img"
             test -s "$ROOTFS_IMG"
 
-            # uInitrd（gzip 压缩的 initrd.img 用 mkimage 包装）
-            mkimage -A arm64 -O linux -T ramdisk -C gzip -a 0 -e 0 -n uInitrd \
-              -d "$OUT/initrd-${VER}.img" "$RUNNER_TEMP/uInitrd-${VER}"
+            # uInitrd：照参考 rk3588-evb4-lpddr4-v10.yml 由 jammy chroot 的 initrd.img + mkimage 生成
+            # （initrd 步骤一字未改，产物在 $armbian_file_path/uInitrd-$KVER），boot 分区直接采用
+            test -s "$armbian_file_path/uInitrd-$KVER" \
+              || { echo "::error::参考 chroot 未生成 uInitrd-$KVER"; exit 1; }
+            cp "$armbian_file_path/uInitrd-$KVER" "$RUNNER_TEMP/uInitrd-${VER}"
 
             # 镜像大小：16MiB bootloader 区 + 512MiB boot + 实际 rootfs 用量 + 1GiB 余量
             KEY=$(echo "$VER" | tr '.' '_')
@@ -692,6 +825,20 @@ jobs:
                       s|LINUX /Image|LINUX /Image|" \
               "$ASSETS/extlinux.conf" > /tmp/extlinux.conf.new
             sudo cp /tmp/extlinux.conf.new /tmp/fullp1/extlinux/extlinux.conf
+            # UUID 引导对应校验：boot 里 rootdev/root 必须与分区实际 UUID、rootfs 的 fstab 一致
+            grep -q "rootdev=UUID=$ROOT_UUID" /tmp/fullp1/armbianEnv.txt \
+              || { echo "::error::armbianEnv.txt rootdev 与 ROOT_UUID 不一致"; exit 1; }
+            grep -q "root=UUID=$ROOT_UUID" /tmp/fullp1/extlinux/extlinux.conf \
+              || { echo "::error::extlinux.conf root 与 ROOT_UUID 不一致"; exit 1; }
+            [ "$(sudo blkid -o value -s UUID "${LOOPDEV}p2")" = "$ROOT_UUID" ] \
+              || { echo "::error::rootfs 分区实际 UUID 与 ROOT_UUID 不一致"; exit 1; }
+            [ "$(sudo blkid -o value -s UUID "${LOOPDEV}p1")" = "$BOOT_UUID" ] \
+              || { echo "::error::boot 分区实际 UUID 与 BOOT_UUID 不一致"; exit 1; }
+            sudo grep -q "^UUID=$ROOT_UUID / " /tmp/fullp2/etc/fstab \
+              || { echo "::error::fstab rootfs UUID 与 ROOT_UUID 不一致"; exit 1; }
+            sudo grep -q "^UUID=$BOOT_UUID /boot " /tmp/fullp2/etc/fstab \
+              || { echo "::error::fstab boot UUID 与 BOOT_UUID 不一致"; exit 1; }
+            echo "::notice::UUID 引导对应校验通过：root=$ROOT_UUID boot=$BOOT_UUID"
             sync
             sudo umount /tmp/fullp1
             sudo umount /tmp/fullp2
@@ -716,6 +863,14 @@ jobs:
           cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/" || { echo "::error::cp kernel-debs 失败"; exit 1; }
           ls -lh "$OUT"/*.deb || { echo "::error::output 里没有 deb"; exit 1; }
           test -n "$(ls "$OUT"/linux-image-*.deb 2>/dev/null)" || { echo "::error::no linux-image deb in output"; exit 1; }
+          # 参考 rk3588-evb4-lpddr4-v10.yml 的 boot 产物：Rockchip boot.img + armbian boot 文件包
+          test -s "$RUNNER_TEMP/rk3588-evb4-lpddr4-v10-boot-${KVER}.img" \
+            || { echo "::error::参考 make ...img 未产出 boot.img"; exit 1; }
+          cp "$RUNNER_TEMP/rk3588-evb4-lpddr4-v10-boot-${KVER}.img" "$OUT"/
+          # armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd，均按参考生成）
+          ( cd "$armbian_file_path" && tar -zcf "$OUT/armbian_boot-${KVER}.tar.gz" \
+              vmlinuz-${KVER} System.map-${KVER} config-${KVER} \
+              initrd.img-${KVER} uInitrd-${KVER} )
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
           cat > "$OUT/README.txt" <<EOF
@@ -741,6 +896,8 @@ jobs:
               rkdeveloptool rd
             Windows: 瑞芯微 upgrade_tool → Loader 模式 → 整盘烧录合并后的 img
 
+          rk3588-evb4-lpddr4-v10-boot-$KVER.img : 参考 workflow 的 Rockchip boot.img（rkdeveloptool wl 单独刷 boot 分区）
+          armbian_boot-$KVER.tar.gz : 参考 workflow 的 armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd）
           MiniLoaderAll.bin : 瑞芯微 Loader 模式初始化镜像（单独提供）
           默认用户: $USER_NAME  密码: ROOTFS_PASSWORD secret（未设置则 1234）
           网络: netplan (renderer=NetworkManager)；WiFi/蓝牙固件已内置
@@ -792,6 +949,8 @@ jobs:
             - `3588-ubuntu24.04.img.part*`：Ubuntu 24.04 (noble) 完整镜像分卷
             - `3588-ubuntu26.04.img.part*`：Ubuntu 26.04 (resolute) 完整镜像分卷
             - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包（dpkg -i 手动安装/更新，headers 供编译第三方模块）
+            - `rk3588-evb4-lpddr4-v10-boot-${{ env.KVER }}.img`：参考 `rk3588-evb4-lpddr4-v10.yml` 的 Rockchip boot.img
+            - `armbian_boot-${{ env.KVER }}.tar.gz`：参考 workflow 的 armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
             - `README.txt`：合并与整盘刷机说明
 
