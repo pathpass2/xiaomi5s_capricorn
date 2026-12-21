@@ -72,8 +72,34 @@ sed_assert() {
 # ---------------------------------------------------------------------------
 echo "=============== 安装软件包 ==============="
 # ---------------------------------------------------------------------------
-apt-get update
-apt-get install -y --no-install-recommends \
+# APT 自动重试（慢速/抖动网络；单文件下载由 Acquire::Retries 自动重试）
+mkdir -p /etc/apt/apt.conf.d
+cat > /etc/apt/apt.conf.d/99-retries <<'APT'
+Acquire::Retries "10";
+Acquire::http::Timeout "30";
+Acquire::https::Timeout "30";
+APT
+apt_update_retry() {
+  local i
+  for i in 1 2 3 4 5; do
+    apt-get update && return 0
+    echo "::warning::apt-get update failed ($i/5), retry in 5s"
+    sleep 5
+  done
+  return 1
+}
+apt_install_retry() {
+  local i
+  for i in 1 2 3; do
+    apt-get install -y --no-install-recommends "$@" && return 0
+    echo "::warning::apt-get install failed ($i/3), retry in 5s: $*"
+    rm -rf /var/lib/dpkg/lock* /var/cache/apt/archives/partial/* 2>/dev/null || true
+    sleep 5
+  done
+  return 1
+}
+apt_update_retry
+apt_install_retry \
     locales \
     console-setup kbd fonts-dejavu \
     sudo vim git vsftpd nano less \
@@ -104,8 +130,8 @@ curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmo
 echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
 
 # 更新源并安装 Docker
-apt-get update
-apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+apt_update_retry
+apt_install_retry docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 # ---------------------------------------------------------------------------
 echo "=============== locale ==============="

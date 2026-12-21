@@ -4,9 +4,35 @@ export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C
 
 echo "=========== APT 源 ==========="
-if ! apt-get update; then
+# APT 自动重试（慢速/抖动网络；单文件下载由 Acquire::Retries 自动重试）
+mkdir -p /etc/apt/apt.conf.d
+cat > /etc/apt/apt.conf.d/99-retries <<'APT'
+Acquire::Retries "10";
+Acquire::http::Timeout "30";
+Acquire::https::Timeout "30";
+APT
+apt_update_retry() {
+  local i
+  for i in 1 2 3 4 5; do
+    apt-get update && return 0
+    echo "::warning::apt-get update failed ($i/5), retry in 5s"
+    sleep 5
+  done
+  return 1
+}
+apt_install_retry() {
+  local i
+  for i in 1 2 3; do
+    apt-get install -y --no-install-recommends "$@" && return 0
+    echo "::warning::apt-get install failed ($i/3), retry in 5s: $*"
+    rm -rf /var/lib/dpkg/lock* /var/cache/apt/archives/partial/* 2>/dev/null || true
+    sleep 5
+  done
+  return 1
+}
+if ! apt_update_retry; then
   sed -i "s|http://${APT_MIRROR}/ubuntu-ports/|http://ports.ubuntu.com/ubuntu-ports/|g" /etc/apt/sources.list
-  apt-get update
+  apt_update_retry
 fi
 # 阻止 snapd 被安装（pin 不影响 netplan.io）
 cat > /etc/apt/preferences.d/nosnap.pref <<'PREF'
@@ -19,7 +45,7 @@ PREF
 getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgroup --system kvm 2>/dev/null || true
 
 echo "=========== 基础软件包 ==========="
-apt-get install -y --no-install-recommends \
+apt_install_retry \
   locales tzdata console-setup kbd fonts-dejavu \
   sudo vim nano less curl wget ca-certificates \
   openssh-server openssh-client vsftpd psmisc \
@@ -38,8 +64,8 @@ echo "=========== Docker（同 mi5s：阿里云 docker-ce 源）==========="
 apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
 curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
 echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
-apt-get update
-apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+apt_update_retry
+apt_install_retry docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 echo "=========== WiFi / 蓝牙守护组件（仓库预编译 deb，实测可用）==========="
 # 5 个 arm64 deb（qrtr / libqrtr1 / rmtfs / pd-mapper / tqftpserv）——
