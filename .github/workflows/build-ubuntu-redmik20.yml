@@ -261,15 +261,7 @@ jobs:
           # 仓库结构：firmware/usr/lib/firmware/qcom/sm7150/xiaomi/davinci/*（485 文件）
           # 拷 usr/ 内容 -> fwusr/lib/firmware/...（chroot 里 /tmp/fwusr/lib/firmware）
           cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
-          # WiFi/蓝牙通用固件：sm7150/firmware 只有 DSP 固件（adsp/modem/wlanmdsp），
-          # 缺 ath10k 的 board-2.bin 与蓝牙 patch（crbtfw21.tlv）；
-          # 缺它们时设备端报 "failed to fetch board-2.bin" 和 "QCA Failed to download patch (-2)"。
-          # 这些通用固件仓库 mi5s/firmware 里已有，一并铺进 /lib/firmware。
-          mkdir -p "$RUNNER_TEMP/fwusr/lib/firmware/ath10k/WCN3990/hw1.0" \
-                   "$RUNNER_TEMP/fwusr/lib/firmware/qca"
-          cp -a "$GITHUB_WORKSPACE/mi5s/firmware/ath10k/WCN3990/hw1.0/board-2.bin" \
-                "$RUNNER_TEMP/fwusr/lib/firmware/ath10k/WCN3990/hw1.0/"
-          cp -a "$GITHUB_WORKSPACE/mi5s/firmware/qca/." "$RUNNER_TEMP/fwusr/lib/firmware/qca/"
+          # 只用本仓库 sm7150/firmware 的固件，不混用 mi5s 的（两者不通用）
           echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
@@ -609,10 +601,6 @@ jobs:
                    /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
                    /etc/modules-load.d/uinput.conf; do
             [ -e "$f" ] || { echo "::error::收尾配置缺失 $f"; exit 1; }
-          done
-          # WiFi / 蓝牙固件断言
-          for f in /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin /lib/firmware/qca/crbtfw21.tlv; do
-            [ -e "$f" ] || { echo "::error::固件缺失 $f"; exit 1; }
           done
           # build 软链必须指向 headers 路径，不能是构建机路径（否则刷机后编译外部模块失败）
           [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
