@@ -20,16 +20,26 @@ getent group kvm >/dev/null 2>&1 || groupadd --system kvm 2>/dev/null || addgrou
 
 echo "=========== 基础软件包 ==========="
 apt-get install -y --no-install-recommends \
-  locales tzdata console-setup kbd \
+  locales tzdata console-setup kbd fonts-dejavu \
   sudo vim nano less curl wget ca-certificates \
-  openssh-server openssh-client \
-  network-manager wpasupplicant wireless-regdb rfkill iw \
+  openssh-server openssh-client vsftpd psmisc \
+  network-manager wpasupplicant wireless-regdb rfkill iw ifupdown \
   bluez bluez-tools bluetooth \
   linux-base kmod initramfs-tools \
   usbutils i2c-tools ethtool net-tools iputils-ping \
   systemd-timesyncd zram-tools htop fdisk \
   lrzsz device-tree-compiler \
+  libpam-systemd zip unzip bzip2 busybox ncurses-term \
+  libinih1 language-pack-zh-hans apt-transport-https software-properties-common \
+  libevdev2 libinput10 libxkbcommon0 \
   build-essential git pkg-config libudev-dev
+
+echo "=========== Docker（同 mi5s：阿里云 docker-ce 源）==========="
+apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
+curl -fsSL http://mirrors.aliyun.com/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
+echo "deb [arch=arm64] https://mirrors.aliyun.com/docker-ce/linux/ubuntu jammy stable" > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 echo "=========== WiFi / 蓝牙守护组件（仓库预编译 deb，实测可用）==========="
 # 5 个 arm64 deb（qrtr / libqrtr1 / rmtfs / pd-mapper / tqftpserv）——
@@ -268,7 +278,7 @@ rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
 rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
 echo "=========== 断言 ==========="
-for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
+for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
 # 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）
