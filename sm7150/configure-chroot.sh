@@ -28,6 +28,7 @@ apt-get install -y --no-install-recommends \
   linux-base kmod initramfs-tools \
   usbutils i2c-tools ethtool net-tools iputils-ping \
   systemd-timesyncd zram-tools htop fdisk \
+  lrzsz device-tree-compiler \
   build-essential git pkg-config libudev-dev
 
 echo "=========== WiFi / 蓝牙守护组件（仓库预编译 deb，实测可用）==========="
@@ -267,7 +268,7 @@ rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
 rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
 echo "=========== 断言 ==========="
-for f in /usr/bin/bootmac /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
+for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
 # 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）
