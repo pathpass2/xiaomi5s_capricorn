@@ -505,8 +505,8 @@ jobs:
 
           echo "=========== Docker（同 mi5s：阿里云 docker-ce 源）==========="
           apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
-          curl -fsSL http://mirrors.aliyun.com/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
-          echo "deb [arch=arm64] https://mirrors.aliyun.com/docker-ce/linux/ubuntu jammy stable" > /etc/apt/sources.list.d/docker.list
+          curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
+          echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
           apt-get update
           apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
@@ -643,7 +643,7 @@ jobs:
           GSVC
 
           echo "=========== 开机自启 ==========="
-          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service adbd.service
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
           for s in bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
@@ -705,6 +705,8 @@ jobs:
           Wants=sys-kernel-config.mount
           After=sys-kernel-config.mount
           ADBD
+          # adbd 包在本段才安装：必须装完再 enable（提前 enable 会报 unit does not exist）
+          systemctl enable adbd.service
 
           echo "=========== 断言 ==========="
           for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \

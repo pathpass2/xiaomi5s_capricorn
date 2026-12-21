@@ -100,8 +100,8 @@ echo "=============== 安装 Docker ==============="
 apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
 
 # 添加阿里云 Docker 源和 GPG 密钥
-curl -fsSL http://mirrors.aliyun.com/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
-echo "deb [arch=arm64] https://mirrors.aliyun.com/docker-ce/linux/ubuntu jammy stable" > /etc/apt/sources.list.d/docker.list
+curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
+echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
 
 # 更新源并安装 Docker
 apt-get update
