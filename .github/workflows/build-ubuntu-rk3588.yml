@@ -42,7 +42,7 @@ env:
   BOARD: rk3588-evb4-lpddr4-v10
   MNT: /mnt/rootfs
   BUILD_IMG_SIZE: 10G      # 构建 rootfs 用的临时镜像上限（最终镜像按实际用量裁剪；firmware 包大）
-  BOOT_MIB: 512            # boot 分区 512MiB
+  BOOT_MIB: 256            # boot 分区 256MiB（initrd 缩减后足够：Image 32M + uInitrd <40M + dtb ~6M）
   BOOT_START_SEC: 32768    # boot 分区起始扇区 = 16MiB
   USER_NAME: pathpass2
   ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
@@ -202,7 +202,11 @@ jobs:
           cd "$KERNEL_SRC"
           # make 调试输出（Considering target file / No need to remake 等）过滤掉，错误行保留
           Q() { grep -vE "Considering target file|Looking for an implicit rule|No implicit rule found|Finished prerequisites of target|No recipe for|No need to remake|is older than target|Must remake target|Successfully remade|Implicit rule search|Trying implicit rule|No rules found|Invoking recipe|Reading makefiles|Updating goal|Checking if|Considering prerequisite|Prerequisite .* is older|newest prerequisite|Target .* does not exist|No need to|Successfully remade"; }
-          # 完全按参考 rk3588-evb4-lpddr4-v10.yml：源码自带 rk3588_defconfig，config 一字不改
+          # 完全按参考 rk3588-evb4-lpddr4-v10.yml 流程，但 defconfig 统一用本仓库保存的
+          # rk3588/rk3588-evb4-lp4-v10_defconfig（与内核树 rk3588_defconfig 逐行一致），
+          # 构建时覆盖内核树内文件再 make，后续换配置只改仓库这份即可
+          cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig" \
+             "$KERNEL_SRC/arch/arm64/configs/rk3588_defconfig"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
           # dtb 只编译 rk3588 系列（不要全量 make dtbs：px30/rk3399 等无关板子头文件解析会失败）
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
@@ -218,8 +222,12 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             rk3588-evb4-lpddr4-v10.img 2>&1 | Q
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+          # INSTALL_MOD_STRIP=1：defconfig 开了 CONFIG_DEBUG_INFO_DWARF5，不 strip 时
+          # .ko.xz 带完整 debug 信息达 680M；安装时先 strip --strip-debug 再 xz 压缩，
+          # 模块体积大幅缩小，驱动功能完全不变
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules" 2>&1 | Q
+            modules_install INSTALL_MOD_STRIP=1 \
+            INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules" 2>&1 | Q
           # 参考产出：boot.img -> rk3588-evb4-lpddr4-v10-boot-${KVER}.img
           cp -f boot.img "$RUNNER_TEMP/rk3588-evb4-lpddr4-v10-boot-${KVER}.img"
           # dtb 后处理（参考 edit armbian_dtb 同款）：删 mmcblk0p3 节点
@@ -352,9 +360,18 @@ jobs:
           mkdir -p /boot
           [[ -f "/etc/initramfs-tools/update-initramfs.conf" ]] && sed -i "s|^update_initramfs=.*|update_initramfs=no|g" /etc/initramfs-tools/update-initramfs.conf
           [[ -f "/etc/initramfs-tools/initramfs.conf" ]] && sed -i "s|^COMPRESS=.*|COMPRESS=gzip|g" /etc/initramfs-tools/initramfs.conf
+          # initrd 只保留启动必需：root 存储(sdhci-of-dwcmshc / dwmmc_rockchip / mmc_block)
+          # 与 ext4 均已编进内核，MODULES=list + 空模块列表即可，不再塞全部驱动
+          #（原来 MODULES=most 导致 uInitrd 180M；改后应 <40M）
+          [[ -f "/etc/initramfs-tools/initramfs.conf" ]] && sed -i "s|^MODULES=.*|MODULES=list|g" /etc/initramfs-tools/initramfs.conf
+          echo "# root storage (mmc/sdhci) and ext4 are built-in; no modules needed in initrd" > /etc/initramfs-tools/modules
           update-initramfs -c -k ${{ env.KVER }}
+          test "$(stat -c%s /boot/initrd.img-${{ env.KVER }})" -lt 41943040 \
+            || { echo "::error::initrd.img-${{ env.KVER }} exceeds 40MiB"; exit 1; }
           /usr/bin/mkimage -A arm64 -O linux -T ramdisk -C gzip -a 0 -e 0 -n uInitrd \
             -d /boot/initrd.img-${{ env.KVER }} /boot/uInitrd-${{ env.KVER }}
+          test "$(stat -c%s /boot/uInitrd-${{ env.KVER }})" -lt 41943040 \
+            || { echo "::error::uInitrd-${{ env.KVER }} exceeds 40MiB"; exit 1; }
           ls -lh /boot/initrd.img-${{ env.KVER }} /boot/uInitrd-${{ env.KVER }}
           EOF
 
@@ -497,18 +514,19 @@ jobs:
           rm -rf "/lib/modules/$KVER/build"
           ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
           cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
+          # 仓库 rk3588/firmware 已按 /lib/firmware 真实结构组织：
+          #   brcm/brcmfmac43752-pcie.{bin,txt,clm_blob} (AP6275P WiFi 固件，驱动按此名加载)
+          #   arm/mali/arch10.8/mali_csffw.bin (panthor GPU 固件)
 
           echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
           mkdir -p /usr/sbin
           ln -sfn /usr/lib/systemd/systemd /usr/sbin/init
           test -e /sbin/init || { echo "::error::/sbin/init 软链创建失败"; exit 1; }
 
-          echo "=========== 裁剪 modules / firmware / 文档 ==========="
-          find /lib/modules -name '*.ko' -type f -exec sh -c 'strip --strip-debug "$1" 2>/dev/null || true' _ {} \;
-          M=/lib/modules/$KVER/kernel
-          rm -rf "$M/drivers/media" "$M/drivers/gpu/drm/rockchip" \
-                 "$M/drivers/accel" "$M/drivers/staging/rk-npu" \
-                 "$M/sound/soc/rockchip" 2>/dev/null || true
+          echo "=========== 裁剪 firmware / 文档（保留全部驱动模块）==========="
+          # 模块体积由 INSTALL_MOD_STRIP=1 去 debug 后再压缩解决。
+          # 不再删除 drivers/accel、drivers/gpu/drm/rockchip、sound/soc/rockchip、drivers/media：
+          # 之前删掉后 rocket(NPU) 模块完全缺失、rockchipdrm 只能靠旧 initrd 里的副本撑显示。
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
           find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'zh_CN' ! -name 'en_US' -exec rm -rf {} + 2>/dev/null || true
           cd /lib/firmware
@@ -587,12 +605,14 @@ jobs:
           [ -f "$LOCKFILE" ] && exit 0
           ROOT_DEV=$(findmnt -n -o SOURCE /)
           MMC_DEV=$(lsblk -no PKNAME "$ROOT_DEV" 2>/dev/null)
-          [ -z "$MMC_DEV" ] && exit 0
+          [ -n "$MMC_DEV" ] || exit 0
           case "$MMC_DEV" in mmcblk*|sd*|nvme*) ;; *) exit 0 ;; esac
-          if echo "yes" | parted ---pretend-input-tty "/dev/$MMC_DEV" unit s resizepart 2 100%; then
-            resize2fs "$ROOT_DEV" || true
-            touch "$LOCKFILE"
-          fi
+          PART=$(cat "/sys/class/block/$(basename "$ROOT_DEV")/partition" 2>/dev/null)
+          [ -n "$PART" ] || exit 0
+          # 用 cloud-guest-utils 自带的 growpart（原来调用未安装的 parted，导致扩容从未执行）
+          growpart "/dev/$MMC_DEV" "$PART" || true
+          resize2fs "$ROOT_DEV" || exit 0
+          touch "$LOCKFILE"
           exit 0
           GROW
           chmod +x /usr/local/sbin/grow-rootfs.sh
@@ -600,7 +620,6 @@ jobs:
           [Unit]
           Description=One-time rootfs partition resize
           After=local-fs.target
-          Before=sysinit.target
           ConditionPathExists=/usr/local/sbin/grow-rootfs.sh
           [Service]
           Type=oneshot
@@ -611,7 +630,7 @@ jobs:
           GSVC
 
           echo "=========== 开机自启 ==========="
-          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
+          systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service adbd.service
           for s in bootmac@bluetooth.service; do
             systemctl enable "$s" 2>/dev/null || true
           done
@@ -625,8 +644,15 @@ jobs:
           # 环境不一致时把 initramfs 搞坏——参考 workflow 同款）
           sed -i 's/^update_initramfs=.*/update_initramfs=no/' /etc/initramfs-tools/update-initramfs.conf 2>/dev/null || true
           sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          # 同 boot uInitrd：root 存储(sdhci/dwmmc/mmc_block)与 ext4 都是编进内核的，
+          # MODULES=list + 空模块列表即可，initrd 从 ~180M 降到 <40M
+          sed -i 's/^MODULES=.*/MODULES=list/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+          echo "# root storage (mmc/sdhci) and ext4 are built-in; no modules needed in initrd" > /etc/initramfs-tools/modules
           locale-gen en_US.UTF-8 2>/dev/null || true
           update-initramfs -c -k "$KVER"
+          INITRD_SZ=$(stat -c%s "/boot/initrd.img-$KVER")
+          echo "rootfs initrd.img size: $INITRD_SZ bytes"
+          [ "$INITRD_SZ" -lt 41943040 ] || { echo "::error::rootfs initrd >= 40MiB"; exit 1; }
 
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
@@ -647,29 +673,42 @@ jobs:
           grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
 
           echo "=========== adbd（TypeC 连电脑 adb 控制）==========="
-          apt-get install -y --no-install-recommends adbd 2>/dev/null || \
-            apt-get install -y --no-install-recommends android-tools-adbd 2>/dev/null || true
-          # adbd 监听 tcp:5555，init 里加自启
-          cat > /etc/systemd/system/adbd.service <<'ASVC'
+          # 用 Ubuntu 自带 adbd 包：它自带 /usr/lib/systemd/system/adbd.service 与
+          # adbd-usb-gadget（configfs + FunctionFS 建 gadget，自动选 UDC fc000000.usb），
+          # 还自带 modules-load.d/adbd.conf 加载 libcomposite。
+          # 之前 workflow 自建 /etc/systemd/system/adbd.service 覆盖了它，且 ExecStart
+          # 指向不存在的 /usr/bin/adbd（实际在 /usr/sbin/adbd -> android-sdk），一直 203/EXEC。
+          apt-get install -y --no-install-recommends adbd
+          test -x /usr/lib/android-sdk/platform-tools/adbd \
+            || { echo "::error::adbd binary missing after install"; exit 1; }
+          test -f /usr/lib/systemd/system/adbd.service \
+            || { echo "::error::adbd package unit missing"; exit 1; }
+          # 去掉对 network-online.target 的等待：没插网线时无需干等，gadget/adb 本身不依赖网络
+          mkdir -p /etc/systemd/system/adbd.service.d
+          cat > /etc/systemd/system/adbd.service.d/10-usb.conf <<'ADBD'
           [Unit]
-          Description=Android Debug Bridge daemon (USB/TypeC adb)
-          After=network.target
-
-          [Service]
-          Type=simple
-          ExecStart=/usr/bin/adbd
-          Restart=on-failure
-          RestartSec=2
-
-          [Install]
-          WantedBy=multi-user.target
-          ASVC
-          systemctl enable adbd.service 2>/dev/null || true
+          Wants=
+          After=
+          Wants=sys-kernel-config.mount
+          After=sys-kernel-config.mount
+          ADBD
 
           echo "=========== 断言 ==========="
-          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
+          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
+                   /usr/bin/growpart \
+                   /usr/lib/android-sdk/platform-tools/adbd \
+                   /usr/lib/systemd/system/adbd.service \
+                   /lib/firmware/brcm/brcmfmac43752-pcie.bin \
+                   /lib/firmware/brcm/brcmfmac43752-pcie.txt \
+                   /lib/firmware/brcm/brcmfmac43752-pcie.clm_blob \
+                   /lib/firmware/arm/mali/arch10.8/mali_csffw.bin; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
+          # NPU(rocket) 与显示(rockchipdrm) 模块必须保留（之前裁剪段误删过）
+          ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko* >/dev/null 2>&1 \
+            || { echo "::error::rocket NPU module missing"; exit 1; }
+          ls /lib/modules/"$KVER"/kernel/drivers/gpu/drm/rockchip/rockchipdrm.ko* >/dev/null 2>&1 \
+            || { echo "::error::rockchipdrm module missing"; exit 1; }
           # build 软链必须指向 headers 路径，不能是构建机路径
           [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
             || { echo "::error::build 软链未指向 /usr/src/linux-headers-$KVER: $(readlink /lib/modules/$KVER/build)"; exit 1; }
@@ -786,7 +825,7 @@ jobs:
               || { echo "::error::参考 chroot 未生成 uInitrd-$KVER"; exit 1; }
             cp "$armbian_file_path/uInitrd-$KVER" "$RUNNER_TEMP/uInitrd-${VER}"
 
-            # 镜像大小：16MiB bootloader 区 + 512MiB boot + 实际 rootfs 用量 + 1GiB 余量
+            # 镜像大小：16MiB bootloader 区 + 256MiB boot + 实际 rootfs 用量 + 2GiB 余量
             KEY=$(echo "$VER" | tr '.' '_')
             eval USED_KIB=\$ROOTFS_KIB_${KEY}
             [ -n "$USED_KIB" ] && [ "$USED_KIB" -gt 0 ] || { echo "::error::missing rootfs size for $VER"; exit 1; }
@@ -798,7 +837,7 @@ jobs:
             truncate -s "${DISK_MIB}MiB" "$FULL"
             # 用 parted 建 GPT（gptfdisk 在部分 runner 源不可用）
             parted -s "$FULL" mklabel gpt
-            # 分区 1 boot：16MiB 起，512MiB；分区 2 rootfs：528MiB 起到末尾
+            # 分区 1 boot：16MiB 起，256MiB；分区 2 rootfs：272MiB 起到末尾
             parted -s "$FULL" mkpart BOOT  ${BOOT_START_SEC}s ${ROOTFS_END}s
             parted -s "$FULL" mkpart ROOTFS $((ROOTFS_END+1))s 100%
             parted -s "$FULL" set 1 boot on
@@ -895,11 +934,11 @@ jobs:
           内核: pathpass2/linux $KVER (rk3588_defconfig)
           U-Boot: pathpass2/u-boot (BL31 + DDR TPL v1.11)
           rootfs UUID: $ROOT_UUID   boot UUID: $BOOT_UUID
-          镜像大小按实际 rootfs 用量决定，boot 分区固定 512MiB。
+          镜像大小按实际 rootfs 用量决定，boot 分区固定 256MiB。
 
           === 镜像结构（GPT）===
             前 16MiB : bootloader（idbloader@32KB, u-boot.itb@8MB，已裸写进镜像）
-            分区 1   : BOOT   ext4 512MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）
+            分区 1   : BOOT   ext4 256MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）
             分区 2   : ROOTFS ext4（Ubuntu Server + 内核模块 + 固件；首次启动自动扩容到介质最大）
 
           === 合并分卷 ===
@@ -975,7 +1014,7 @@ jobs:
 
             **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
 
-            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 512MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
+            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 2GiB 余量，首次启动自动扩容）。
           RELBODY
           if [ -z "$REL_ID" ]; then
             REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
