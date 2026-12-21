@@ -513,10 +513,11 @@ jobs:
           # build 软链修正：确保指向 headers 路径而非构建机路径（双保险，源头已改一次）
           rm -rf "/lib/modules/$KVER/build"
           ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
-          cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
-          # 仓库 rk3588/firmware 为正常工作的 Fedora 3588 rootfs 提取的完整 /lib/firmware
-          # （含 AP6275P brcm/brcmfmac43752-pcie.{bin,txt,clm_blob}、ap6275p/BCM4362A2.hcd、
-          #   arm/mali/arch10.8/mali_csffw.bin 等），构建直接用仓库固件，无需再下载。
+          # 固件唯一来源：仓库 rk3588/firmware（正常工作的 Fedora 3588 rootfs 提取的完整 /lib/firmware）
+          # 含 AP6275P brcm/brcmfmac43752-pcie.{bin,txt,clm_blob}、ap6275p/BCM4362A2.hcd、
+          # arm/mali/arch10.8/mali_csffw.bin 等；缺失直接失败，不再下载任何固件包。
+          test -d /tmp/firmware || { echo "::error::/tmp/firmware missing (repo firmware not staged)"; exit 1; }
+          cp -a /tmp/firmware/. /lib/firmware/
 
           echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
           mkdir -p /usr/sbin
@@ -524,6 +525,7 @@ jobs:
           test -e /sbin/init || { echo "::error::/sbin/init 软链创建失败"; exit 1; }
 
           echo "=========== 裁剪 firmware / 文档（保留全部驱动模块）==========="
+          # 固件全部来自仓库 rk3588/firmware；仅删除与 RK3588 无关的厂商大目录控制 rootfs 体积。
           # 模块体积由 INSTALL_MOD_STRIP=1 去 debug 后再压缩解决。
           # 不再删除 drivers/accel、drivers/gpu/drm/rockchip、sound/soc/rockchip、drivers/media：
           # 之前删掉后 rocket(NPU) 模块完全缺失、rockchipdrm 只能靠旧 initrd 里的副本撑显示。
@@ -768,9 +770,8 @@ jobs:
             # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
             sudo cp -a "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/" 2>/dev/null || true
             ls "$MNT/tmp/debs/" | head -5
-            if [ -d "$GITHUB_WORKSPACE/rk3588/firmware" ]; then
-              sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
-            fi
+            test -d "$GITHUB_WORKSPACE/rk3588/firmware/brcm"               || { echo "::error::repo rk3588/firmware missing"; exit 1; }
+            sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
             sudo chroot "$MNT" env \
               SUITE="$SUITE" KVER="$KVER" \
               APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
