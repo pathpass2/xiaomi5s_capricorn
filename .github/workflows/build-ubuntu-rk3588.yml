@@ -245,6 +245,12 @@ jobs:
           if [ "$MODNAME" != "$KVER" ]; then
             mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
           fi
+          # build 软链修正（源头）：modules_install 默认指向构建机源码路径，
+          # 设备上不存在；统一指向 headers deb 安装路径 /usr/src/linux-headers-$KVER
+          # （deb 打包、rootfs 都从这份 kernel-out 拷贝，改源头一次全覆盖）。
+          MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          rm -rf "$MDIR/build"
+          ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
@@ -487,7 +493,15 @@ jobs:
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
+          # build 软链修正：确保指向 headers 路径而非构建机路径（双保险，源头已改一次）
+          rm -rf "/lib/modules/$KVER/build"
+          ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
           cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
+
+          echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
+          mkdir -p /usr/sbin
+          ln -sfn /usr/lib/systemd/systemd /usr/sbin/init
+          test -e /sbin/init || { echo "::error::/sbin/init 软链创建失败"; exit 1; }
 
           echo "=========== 裁剪 modules / firmware / 文档 ==========="
           find /lib/modules -name '*.ko' -type f -exec sh -c 'strip --strip-debug "$1" 2>/dev/null || true' _ {} \;
@@ -653,9 +667,12 @@ jobs:
           systemctl enable adbd.service 2>/dev/null || true
 
           echo "=========== 断言 ==========="
-          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
+          for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
+          # build 软链必须指向 headers 路径，不能是构建机路径
+          [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
+            || { echo "::error::build 软链未指向 /usr/src/linux-headers-$KVER: $(readlink /lib/modules/$KVER/build)"; exit 1; }
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
           echo "Ubuntu Server for RK3588 EVB4-LP4-V10" > /etc/motd
