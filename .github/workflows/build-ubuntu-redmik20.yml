@@ -258,8 +258,10 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p "$RUNNER_TEMP/fwusr"
-          # 仓库结构：firmware/usr/lib/firmware/qcom/sm7150/xiaomi/davinci/*（485 文件）
-          # 拷 usr/ 内容 -> fwusr/lib/firmware/...（chroot 里 /tmp/fwusr/lib/firmware）
+          # 仓库结构（与 fedora 正常系统一致）：
+          #   usr/lib/firmware/  -> 完整 /usr/lib/firmware（ath10k/ath11k/qca/qcom...，621 条目）
+          #   usr/share/qcom/    -> /usr/share/qcom（sm7150/Xiaomi/davinci 的 acdb/dsp/sensors/socinfo）
+          # 拷 usr/ 内容 -> fwusr，chroot 内分别铺到 /lib/firmware 和 /usr/share
           cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
           # 只用本仓库 sm7150/firmware 的固件，不混用 mi5s 的（两者不通用）
           echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
@@ -601,6 +603,13 @@ jobs:
                    /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
                    /etc/modules-load.d/uinput.conf; do
             [ -e "$f" ] || { echo "::error::收尾配置缺失 $f"; exit 1; }
+          done
+          # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
+          for f in /lib/firmware/qcom/sm7150/xiaomi/davinci/adsp.mbn \
+                   /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin.zst \
+                   /lib/firmware/qca/crbtfw21.tlv.zst \
+                   /usr/share/qcom/sm7150/Xiaomi/davinci/sensors/sns_reg.conf; do
+            [ -e "$f" ] || { echo "::error::固件缺失 $f"; exit 1; }
           done
           # build 软链必须指向 headers 路径，不能是构建机路径（否则刷机后编译外部模块失败）
           [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
