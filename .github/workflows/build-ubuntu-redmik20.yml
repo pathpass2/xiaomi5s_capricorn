@@ -589,6 +589,58 @@ jobs:
           grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
           echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
 
+          # --- 静默 console：ADSP sensor crash 日志不再刷屏（屏幕 + 串口）---
+          # console loglevel 对所有 console 设备（fbcon 屏幕 / ttyGS0 串口）全局生效。
+          # kernel.printk 第一个值=console loglevel：3 表示只把级别 <3（EMERG/ALERT/CRIT）
+          # 打到 console，KERN_ERR(3) 及以下的 "crash detected in adsp / recovering adsp"
+          # 不再刷屏；dmesg / journalctl 仍保留完整日志，排查不受影响。不动 boot cmdline。
+          cat > /etc/systemd/system/quiet-console.service <<'QSVC'
+          [Unit]
+          Description=Quiet kernel console (hide ADSP crash spam)
+          DefaultDependencies=no
+          Before=sysinit.target
+          ConditionPathExists=/proc/sys/kernel/printk
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/bin/sh -c 'echo 3 4 1 7 > /proc/sys/kernel/printk'
+
+          [Install]
+          WantedBy=sysinit.target
+          QSVC
+          systemctl enable quiet-console.service
+
+          # --- 屏幕字号：与 mi5s 一致的 VGA 16x32（约 67 列 x 60 行）---
+          # mi5s 用 console-setup 配 VGA 16x32 + setupcon 应用；sm7150 rootfs 已装
+          # console-setup/kbd，照搬同一套配置即可，不必给内核打 cjktty patch。
+          cat > /etc/default/console-setup <<'CSFONT'
+          ACTIVE_CONSOLES="/dev/tty[1-6]"
+          CHARMAP="UTF-8"
+          CODESET="Lat15"
+          FONTFACE="VGA"
+          FONTSIZE="16x32"
+          VIDEOMODE=
+          CSFONT
+          # 确保 setupcon 有 16x32 字体可用（console-setup 包携带）；缺则当场失败
+          ls /usr/share/consolefonts/Lat15-VGA16.psf.gz >/dev/null 2>&1 \
+            || { echo "::error::console-setup 字体缺失 Lat15-VGA16.psf.gz"; exit 1; }
+          cat > /etc/systemd/system/console-font.service <<'CFSVC'
+          [Unit]
+          Description=Apply VGA 16x32 console font (match mi5s)
+          After=systemd-vconsole-setup.service console-setup.service
+          ConditionPathExists=/etc/default/console-setup
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/bin/sh -c 'command -v setupcon >/dev/null 2>&1 && setupcon --force --font-only || true'
+
+          [Install]
+          WantedBy=multi-user.target
+          CFSVC
+          systemctl enable console-font.service
+
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
           rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
@@ -601,7 +653,10 @@ jobs:
           # 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）
           for f in /usr/bin/fastfetch /etc/motd \
                    /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
-                   /etc/modules-load.d/uinput.conf; do
+                   /etc/modules-load.d/uinput.conf \
+                   /etc/systemd/system/quiet-console.service \
+                   /etc/systemd/system/console-font.service \
+                   /etc/default/console-setup; do
             [ -e "$f" ] || { echo "::error::收尾配置缺失 $f"; exit 1; }
           done
           # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
@@ -693,12 +748,16 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
-            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service 2>/dev/null \
-              || { echo "::error::kb-toggle / grow-rootfs enable 失败"; exit 1; }
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service 2>/dev/null \
+              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font enable 失败"; exit 1; }
             sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
               || { echo "::error::kb-toggle.service 未 enable"; exit 1; }
             sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
               || { echo "::error::grow-rootfs.service 未 enable"; exit 1; }
+            sudo test -e "$MNT/etc/systemd/system/sysinit.target.wants/quiet-console.service" \
+              || { echo "::error::quiet-console.service 未 enable"; exit 1; }
+            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/console-font.service" \
+              || { echo "::error::console-font.service 未 enable"; exit 1; }
             # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
             sudo test -f "$MNT/boot/initrd.img-$KVER" \
               || { echo "::error::$VER rootfs 缺 /boot/initrd.img-$KVER"; exit 1; }
