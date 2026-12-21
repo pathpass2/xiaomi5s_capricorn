@@ -408,9 +408,22 @@ jobs:
 
           echo "=========== 内核模块 / 固件 ==========="
           cp -a /tmp/modules/lib/modules/. /lib/modules/
+          # build 软链修正：modules_install 默认指向构建机源码路径 /home/runner/work/_temp/kernel，
+          # 设备上不存在；必须指向 headers deb 的安装路径 /usr/src/linux-headers-$KVER
+          # （无论该目录当前是否存在，软链都要这样对应，装了 headers 后即可编译外部模块）。
+          rm -rf "/lib/modules/$KVER/build"
+          ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
           depmod -a "$KVER" || true
           cp -a /tmp/fwusr/lib/firmware/. /lib/firmware/
           mkdir -p /usr/share && cp -a /tmp/fwusr/share/. /usr/share/ 2>/dev/null || true
+
+          echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
+          # ubuntu base 默认应带 /sbin/init -> /usr/lib/systemd/systemd（/sbin 是 usr/sbin 的软链），
+          # 但本构建链只装了 systemd-timesyncd 子包、未生成该软链，导致内核挂载 rootfs 后
+          # 找不到 init 直接 panic（黑屏、串口无输出、USB gadget 不枚举）。这里显式补上。
+          mkdir -p /usr/sbin
+          ln -sfn /usr/lib/systemd/systemd /usr/sbin/init
+          test -e /sbin/init || { echo "::error::/sbin/init 软链创建失败"; exit 1; }
 
           echo "=========== 用户与登录 ==========="
           if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
@@ -529,9 +542,12 @@ jobs:
           rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
           echo "=========== 断言 ==========="
-          for f in /usr/bin/bootmac /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER"; do
+          for f in /usr/bin/bootmac /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
           done
+          # build 软链必须指向 headers 路径，不能是构建机路径（否则刷机后编译外部模块失败）
+          [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
+            || { echo "::error::build 软链未指向 /usr/src/linux-headers-$KVER: $(readlink /lib/modules/$KVER/build)"; exit 1; }
           for p in snapd cloud-init; do
             if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
               echo "::error::$p is still installed"; exit 1
