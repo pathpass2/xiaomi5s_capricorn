@@ -514,9 +514,9 @@ jobs:
           rm -rf "/lib/modules/$KVER/build"
           ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
           cp -a /tmp/firmware/. /lib/firmware/ 2>/dev/null || true
-          # 仓库 rk3588/firmware 已按 /lib/firmware 真实结构组织：
-          #   brcm/brcmfmac43752-pcie.{bin,txt,clm_blob} (AP6275P WiFi 固件，驱动按此名加载)
-          #   arm/mali/arch10.8/mali_csffw.bin (panthor GPU 固件)
+          # 仓库 rk3588/firmware 为正常工作的 Fedora 3588 rootfs 提取的完整 /lib/firmware
+          # （含 AP6275P brcm/brcmfmac43752-pcie.{bin,txt,clm_blob}、ap6275p/BCM4362A2.hcd、
+          #   arm/mali/arch10.8/mali_csffw.bin 等），构建直接用仓库固件，无需再下载。
 
           echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
           mkdir -p /usr/sbin
