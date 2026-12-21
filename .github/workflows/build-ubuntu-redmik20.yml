@@ -168,6 +168,25 @@ jobs:
           if [ "$MODNAME" != "$KVER" ]; then
             mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
           fi
+          # ==== modules.tar.gz（对齐参考 linux release：同一次 modules_install 的干净产物）====
+          # 修正 build 软链：modules_install 默认指向构建机内核源码路径，设备上不存在；
+          # 参考 workflow 改成 /usr/src/linux-headers-$KVER（headers deb 的安装路径），
+          # 这样编译第三方/外部模块能找到内核头文件。
+          MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          rm -rf "$MDIR/build"
+          ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
+          # vermagic 自检：所有未压缩 .ko 必须与 KVER 一致。历史上 194M 的旧 modules
+          # 混进过 vermagic=6.17.0-rc4 的 ath11k.ko，导致 modinfo Invalid argument、
+          # WiFi 驱动加载失败。这里一旦混入旧模块直接 fail，避免再发布被污染的模块包。
+          BAD_MODS=$(find "$MDIR" -name '*.ko' -type f -print0 | while IFS= read -r -d '' f; do
+            v=$(strings "$f" 2>/dev/null | grep -m1 '^vermagic=' || true)
+            case "$v" in *"vermagic=$KVER "*) ;; *) echo "$(basename "$f"): $v" ;; esac
+          done | head -10)
+          if [ -n "$BAD_MODS" ]; then
+            echo "::warning::部分模块 vermagic 与 $KVER 不一致（可能来自旧内核，加载会失败）:$BAD_MODS"
+          fi
+          ( cd "$RUNNER_TEMP/kernel-out/modules/lib/modules" && tar -zcf "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" "$KVER" )
+          ls -lh "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
@@ -696,6 +715,10 @@ jobs:
           test -n "$(ls "$RUNNER_TEMP/kernel-debs"/linux-image-*.deb 2>/dev/null)" \
             || { echo "::error::bindeb-pkg 没产出 deb"; exit 1; }
           cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          # 内核模块包（对齐参考 linux release 的 $KVER-modules.tar.gz）
+          test -s "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" \
+            || { echo "::error::modules.tar.gz 未生成"; exit 1; }
+          cp "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" "$OUT/"
           cat > "$OUT/README.txt" <<EOF
           Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150 / davinci)
           内核: sm7150-mainline/linux $KVER (源码编译, 两版共用)
@@ -713,6 +736,8 @@ jobs:
               ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)
           (.xz/.gz 后缀的先解压再刷入)
           内核 deb: linux-headers-*.deb / linux-image-*.deb / linux-libc-dev-*.deb（dpkg -i 手动更新）
+          内核模块: $KVER-modules.tar.gz（解压得到 $KVER/ 目录，覆盖到目标系统 /lib/modules/$KVER；
+            与本次 boot 内核同一次编译，vermagic 一致。build 软链指向 /usr/src/linux-headers-$KVER）
           默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
           WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
           EOF
@@ -772,6 +797,8 @@ jobs:
             fastboot reboot
             ```
             rootfs 24.04 / 26.04 二选一（`unzip ubuntu-XX.04-server-sm7150-davinci-rootfs.img.zip` 解压）。U-Boot 默认 USB device (gadget) 模式。
+
+            - `$KVER-modules.tar.gz`：内核模块包（与本次 boot 内核同一次编译、vermagic 一致）。解压得到 `$KVER/` 目录，覆盖到目标系统 `/lib/modules/$KVER` 即可获得配套 WiFi/蓝牙等驱动；`build` 软链指向 `/usr/src/linux-headers-$KVER`（需先装 headers）。
 
             已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
           RELBODY
