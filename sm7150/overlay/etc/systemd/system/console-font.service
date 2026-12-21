@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply VGA 16x32 console font (match mi5s)
+# mi5s 用 console-setup 配 VGA 16x32；sm7150 照搬同款字号。
+After=systemd-vconsole-setup.service console-setup.service
+ConditionPathExists=/etc/default/console-setup
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'command -v setupcon >/dev/null 2>&1 && setupcon --force --font-only || true'
+
+[Install]
+WantedBy=multi-user.target

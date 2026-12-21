@@ -1,0 +1,16 @@
+[Unit]
+Description=Quiet kernel console (hide ADSP crash spam)
+# ADSP sensor crash 每 40s 刷一次 KERN_ERR，把 fbcon 屏幕和串口刷满。
+# console loglevel=3：只把 <3（EMERG/ALERT/CRIT）打到 console，
+# ERR(3) 及以下的 "crash detected in adsp" 不再显示；dmesg/journalctl 仍存全量。
+DefaultDependencies=no
+Before=sysinit.target
+ConditionPathExists=/proc/sys/kernel/printk
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 3 4 1 7 > /proc/sys/kernel/printk'
+
+[Install]
+WantedBy=sysinit.target
