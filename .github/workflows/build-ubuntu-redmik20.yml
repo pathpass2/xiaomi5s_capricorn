@@ -261,6 +261,15 @@ jobs:
           # 仓库结构：firmware/usr/lib/firmware/qcom/sm7150/xiaomi/davinci/*（485 文件）
           # 拷 usr/ 内容 -> fwusr/lib/firmware/...（chroot 里 /tmp/fwusr/lib/firmware）
           cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
+          # WiFi/蓝牙通用固件：sm7150/firmware 只有 DSP 固件（adsp/modem/wlanmdsp），
+          # 缺 ath10k 的 board-2.bin 与蓝牙 patch（crbtfw21.tlv）；
+          # 缺它们时设备端报 "failed to fetch board-2.bin" 和 "QCA Failed to download patch (-2)"。
+          # 这些通用固件仓库 mi5s/firmware 里已有，一并铺进 /lib/firmware。
+          mkdir -p "$RUNNER_TEMP/fwusr/lib/firmware/ath10k/WCN3990/hw1.0" \
+                   "$RUNNER_TEMP/fwusr/lib/firmware/qca"
+          cp -a "$GITHUB_WORKSPACE/mi5s/firmware/ath10k/WCN3990/hw1.0/board-2.bin" \
+                "$RUNNER_TEMP/fwusr/lib/firmware/ath10k/WCN3990/hw1.0/"
+          cp -a "$GITHUB_WORKSPACE/mi5s/firmware/qca/." "$RUNNER_TEMP/fwusr/lib/firmware/qca/"
           echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
 
       - name: Assemble boot staging dir (visionox + samsung)
@@ -536,6 +545,56 @@ jobs:
           update-initramfs -c -k "$KVER"
           # initramfs 拷进 boot staging 在 runner 侧做（chroot 内无 $MNT/$BOOT_BUILD 变量）
 
+          echo "=========== 收尾配置：扩容 / 虚拟键盘 / fastfetch（提前到断言之前）==========="
+          # 这些原本放在脚本最末尾，断言或 initramfs 一步 exit 就被整段跳过，
+          # 实测最新 release 能启动但缺 fastfetch/motd/扩容。提前到此处确保一定执行。
+          # --- 首次启动扩容：只对根分区 resize2fs，绝不重新分区 ---
+          # sm7150 分区表是高通整盘布局，根分区 /dev/sda32 的边界绝对不能动；
+          # rootfs 镜像做成 5G，刷入后文件系统仍是 5G，这里只把文件系统撑满分区。
+          cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'
+          #!/bin/bash
+          LOCK=/var/.resize-done
+          [ -f "$LOCK" ] && exit 0
+          ROOT_DEV=$(findmnt -n -o SOURCE /)
+          [ -n "$ROOT_DEV" ] || exit 0
+          case "$ROOT_DEV" in /dev/*) ;; *) exit 0 ;; esac
+          # 只扩文件系统；严禁 parted / fdisk / sgdisk，分区表一律不动
+          resize2fs "$ROOT_DEV" && touch "$LOCK"
+          exit 0
+          GROW
+          chmod +x /usr/local/sbin/grow-rootfs.sh
+          cat > /etc/systemd/system/grow-rootfs.service <<'GSVC'
+          [Unit]
+          Description=One-time rootfs grow (resize2fs only, no repartition)
+          After=local-fs.target
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/sbin/grow-rootfs.sh
+          [Install]
+          WantedBy=multi-user.target
+          GSVC
+          systemctl enable grow-rootfs.service
+
+          # --- 虚拟键盘：uinput 开机加载 + kb-toggle 自启 ---
+          echo uinput > /etc/modules-load.d/uinput.conf
+          systemctl enable systemd-modules-load.service 2>/dev/null || true
+          systemctl enable kb-toggle.service
+
+          # --- fastfetch（root + $USER_NAME）---
+          cp /tmp/fastfetch/fastfetch /usr/bin/fastfetch
+          chmod 755 /usr/bin/fastfetch
+          for home in /root "/home/$USER_NAME"; do
+            [ -d "$home" ] || continue
+            mkdir -p "$home/.config/fastfetch/ascii"
+            cp /tmp/fastfetch/config.jsonc "$home/.config/fastfetch/config.jsonc"
+            cp /tmp/fastfetch/ascii/ascii_1.txt "$home/.config/fastfetch/ascii/ascii_1.txt"
+            chown -R root:root "$home/.config/fastfetch"
+          done
+          grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
+          grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
+          echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
+
           echo "=========== 清除 snap / cloud-init ==========="
           apt-get purge -y snapd cloud-init 2>/dev/null || true
           rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
@@ -544,6 +603,16 @@ jobs:
           echo "=========== 断言 ==========="
           for f in /usr/bin/bootmac /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
             [ -e "$f" ] || { echo "missing $f"; exit 1; }
+          done
+          # 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）
+          for f in /usr/bin/fastfetch /etc/motd \
+                   /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
+                   /etc/modules-load.d/uinput.conf; do
+            [ -e "$f" ] || { echo "::error::收尾配置缺失 $f"; exit 1; }
+          done
+          # WiFi / 蓝牙固件断言
+          for f in /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin /lib/firmware/qca/crbtfw21.tlv; do
+            [ -e "$f" ] || { echo "::error::固件缺失 $f"; exit 1; }
           done
           # build 软链必须指向 headers 路径，不能是构建机路径（否则刷机后编译外部模块失败）
           [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
@@ -557,22 +626,8 @@ jobs:
             echo "::error::snap is still present"; exit 1
           fi
 
-          echo "=========== fastfetch（root + pathpass2 账户）==========="
-          cp /tmp/fastfetch/fastfetch /usr/bin/fastfetch
-          chmod 755 /usr/bin/fastfetch
-          for home in /root "/home/$USER_NAME"; do
-            [ -d "$home" ] || continue
-            mkdir -p "$home/.config/fastfetch/ascii"
-            cp /tmp/fastfetch/config.jsonc "$home/.config/fastfetch/config.jsonc"
-            cp /tmp/fastfetch/ascii/ascii_1.txt "$home/.config/fastfetch/ascii/ascii_1.txt"
-            chown -R root:root "$home/.config/fastfetch"
-          done
-          grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
-          grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
-
           apt-get clean
           rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-          echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
           echo "=========== done ==========="
           CHROOT_EOF
 
@@ -640,7 +695,13 @@ jobs:
               /bin/bash /tmp/configure-chroot.sh
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
-            sudo chroot "$MNT" systemctl enable kb-toggle.service 2>/dev/null || true
+            # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service 2>/dev/null \
+              || { echo "::error::kb-toggle / grow-rootfs enable 失败"; exit 1; }
+            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
+              || { echo "::error::kb-toggle.service 未 enable"; exit 1; }
+            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
+              || { echo "::error::grow-rootfs.service 未 enable"; exit 1; }
             # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
             sudo test -f "$MNT/boot/initrd.img-$KVER" \
               || { echo "::error::$VER rootfs 缺 /boot/initrd.img-$KVER"; exit 1; }
