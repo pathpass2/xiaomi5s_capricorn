@@ -398,13 +398,15 @@ jobs:
             # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
             sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service 2>/dev/null \
               || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font enable 失败"; exit 1; }
-            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
+            # wants 下是绝对路径软链（-> /etc/systemd/system/*.service），test -e 会跟随软链
+            # 按 runner 宿主根目录解析（宿主无该文件）而误报失败；test -L 只校验软链本身。
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
               || { echo "::error::kb-toggle.service 未 enable"; exit 1; }
-            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
               || { echo "::error::grow-rootfs.service 未 enable"; exit 1; }
-            sudo test -e "$MNT/etc/systemd/system/sysinit.target.wants/quiet-console.service" \
+            sudo test -L "$MNT/etc/systemd/system/sysinit.target.wants/quiet-console.service" \
               || { echo "::error::quiet-console.service 未 enable"; exit 1; }
-            sudo test -e "$MNT/etc/systemd/system/multi-user.target.wants/console-font.service" \
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/console-font.service" \
               || { echo "::error::console-font.service 未 enable"; exit 1; }
             # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
             sudo test -f "$MNT/boot/initrd.img-$KVER" \
