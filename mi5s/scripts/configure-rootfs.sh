@@ -81,6 +81,7 @@ apt-get install -y --no-install-recommends \
     openssh-server openssh-client \
     net-tools ethtool ifupdown iputils-ping \
     network-manager wpasupplicant wireless-regdb rfkill iw \
+    bluez bluez-tools bluetooth pciutils \
     libpam-systemd zip unzip bzip2 \
     systemd-timesyncd device-tree-compiler \
     htop kmod usbutils i2c-tools fdisk \
@@ -274,6 +275,10 @@ update-initramfs -u || echo "update-initramfs 失败（无内核时属正常）"
 # ---------------------------------------------------------------------------
 echo "=============== 清理 ==============="
 # ---------------------------------------------------------------------------
+# hciconfig(bluez) / lspci(pciutils) 必须可用
+command -v hciconfig >/dev/null && command -v lspci >/dev/null \
+  || { echo "::error::hciconfig 或 lspci 缺失（bluez / pciutils）"; exit 1; }
+
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 

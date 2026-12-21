@@ -26,7 +26,7 @@ apt-get install -y --no-install-recommends \
   network-manager wpasupplicant wireless-regdb rfkill iw ifupdown \
   bluez bluez-tools bluetooth \
   linux-base kmod initramfs-tools \
-  usbutils i2c-tools ethtool net-tools iputils-ping \
+  usbutils i2c-tools ethtool net-tools iputils-ping pciutils \
   systemd-timesyncd zram-tools htop fdisk \
   lrzsz device-tree-compiler \
   libpam-systemd zip unzip bzip2 busybox ncurses-term \
@@ -278,7 +278,7 @@ rm -rf /snap /var/lib/snapd /var/cache/snapd /var/lib/cloud /etc/cloud
 rm -f /usr/bin/snap /snap/bin/snap 2>/dev/null || true
 
 echo "=========== 断言 ==========="
-for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
+for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker /usr/bin/hciconfig /usr/bin/lspci /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
 # 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）

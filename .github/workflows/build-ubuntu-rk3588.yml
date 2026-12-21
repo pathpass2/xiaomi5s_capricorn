@@ -494,7 +494,7 @@ jobs:
             network-manager wpasupplicant wireless-regdb rfkill iw ifupdown \
             bluez bluez-tools bluetooth \
             linux-base kmod initramfs-tools \
-            usbutils i2c-tools ethtool net-tools iputils-ping \
+            usbutils i2c-tools ethtool net-tools iputils-ping pciutils \
             systemd-timesyncd zram-tools htop fdisk \
             lrzsz device-tree-compiler \
             libpam-systemd zip unzip bzip2 busybox ncurses-term \
@@ -709,6 +709,7 @@ jobs:
           echo "=========== 断言 ==========="
           for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
                    /usr/bin/growpart /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker \
+                   /usr/bin/hciconfig /usr/bin/lspci \
                    /usr/lib/android-sdk/platform-tools/adbd \
                    /usr/lib/systemd/system/adbd.service \
                    /lib/firmware/brcm/brcmfmac43752-pcie.bin \
