@@ -201,10 +201,15 @@ jobs:
         run: |
           set -euxo pipefail
           cd "$KERNEL_SRC"
-          # 参考本仓库主线 workflow：defconfig 统一使用仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
+          # 与主线 armbian 版 kernel 完全同一份 defconfig：仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
+          # （commit e123b92 起为内核树 stock rk3588_defconfig 原样，未精简；之前精简版已回退）
           cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig" \
              "$KERNEL_SRC/arch/arm64/configs/rk3588_defconfig"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
+          # 启动图：仓库 rk3588/boot.bmp 作为 logo.bmp 放进内核树根目录，
+          # scripts/mkimg 会把它和 dtb 一起打进 resource.img（Rockchip U-Boot 启动 logo）
+          test -s "$GITHUB_WORKSPACE/rk3588/boot.bmp"
+          cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$KERNEL_SRC/logo.bmp"
           # dtb 只编译 rk3588 系列（全量 make dtbs 会编 px30/rk3399 等无关板子）
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
           RK3588_DTBS=""
@@ -221,6 +226,8 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             rk3588-evb4-lpddr4-v10.img
           test -s boot.img && test -s resource.img
+          grep -aq 'logo.bmp' resource.img \
+            || { echo "::error::resource.img 缺 logo.bmp（启动图未打进 resource）"; exit 1; }
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_STRIP=1 \
@@ -341,6 +348,9 @@ jobs:
 
             # chroot 内生成的 initrd -> boot.img 的 ramdisk（与主线 workflow 同一份 initrd 逻辑）
             sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
+            # 启动图片（与主线 armbian boot 分区同名，放进 rootfs 的 /boot）
+            sudo cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$MNT/boot/boot.bmp"
+            sudo cp "$GITHUB_WORKSPACE/rk3588/boot-desktop.png" "$MNT/boot/boot-desktop.png"
             INITRD_SZ=$(stat -c%s "$OUT/initrd-${VER}.img")
             [ "$INITRD_SZ" -gt 0 ] && [ "$INITRD_SZ" -lt 41943040 ] \
               || { echo "::error::initrd size invalid: $INITRD_SZ"; exit 1; }
@@ -462,6 +472,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
           cp "$GITHUB_WORKSPACE/rk3588/parameter.txt" "$OUT/parameter.txt"
           cp "$GITHUB_WORKSPACE/rk3588/package-file" "$OUT/package-file"
+          cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$OUT/boot.bmp"
+          cp "$GITHUB_WORKSPACE/rk3588/boot-desktop.png" "$OUT/boot-desktop.png"
           cat > "$OUT/README.txt" <<EOF
           Ubuntu Server (24.04 + 26.04) update.img — RK3588 EVB4-LP4-V10
           内核: pathpass2/linux $KERNEL_REF ($KVER)，defconfig 来自本仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
@@ -473,7 +485,7 @@ jobs:
           === 分区布局（parameter.txt, TYPE: GPT）===
             loader   : MiniLoaderAll.bin（已内置于 update.img 头部）
             uboot    : 8MiB 起 4MiB（uboot.img FIT）
-            boot     : 12MiB 起 64MiB（Android boot.img: Image + initrd ramdisk + resource(dtb)）
+            boot     : 12MiB 起 64MiB（Android boot.img: Image + initrd ramdisk + resource(dtb + logo.bmp 启动图)）
             rootfs   : 76MiB 起至介质末尾（ext4，首次启动 grow-rootfs 自动 growpart + resize2fs 扩容）
 
           === 解压（单个 zip；仅当资产名带 .part* 后缀时才分卷）===
