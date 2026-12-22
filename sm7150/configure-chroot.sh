@@ -266,9 +266,18 @@ grep -qE 'qcom[-_]wdt\.ko' /tmp/initrd.list || { echo "::error::initramfs 缺 qc
 rm -f /tmp/initrd.list
 # 只在 initrd 里存在 .ko 不够（旧镜像也自带但没加载）：必须确认 conf/modules 里列了 qcom_wdt，
 # initramfs 的 load_modules 才会在挂根前 modprobe 它。
+# 注意：新版 mkinitramfs（0.14x+）产出的是多段拼接 initrd（未压缩 cpio + 压缩 cpio），
+# 直接用 zcat 从文件头解压会失败；必须用 unmkinitramfs 解出全部段。
 rm -rf /tmp/imchk && mkdir -p /tmp/imchk
-( cd /tmp/imchk && zcat /boot/initrd.img-"$KVER" | cpio -id --quiet conf/modules 2>/dev/null || true )
-if ! grep -qE '^[[:space:]]*qcom_wdt([[:space:]]|$)' /tmp/imchk/conf/modules 2>/dev/null; then
+if command -v unmkinitramfs >/dev/null 2>&1; then
+  unmkinitramfs /boot/initrd.img-"$KVER" /tmp/imchk
+else
+  zcat /boot/initrd.img-"$KVER" | cpio -id --quiet 2>/dev/null || true
+fi
+CONF_MODULES="$(find /tmp/imchk -path '*/conf/modules' -type f | head -n1)"
+echo "initramfs conf/modules: ${CONF_MODULES:-<missing>}"
+cat "$CONF_MODULES" 2>/dev/null || true
+if ! grep -qE '^[[:space:]]*qcom[-_]wdt([[:space:]]|$)' "$CONF_MODULES" 2>/dev/null; then
   echo "::error::initramfs conf/modules 未包含 qcom_wdt（看门狗无法在挂根前接管）"; exit 1
 fi
 rm -rf /tmp/imchk
