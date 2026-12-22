@@ -265,6 +265,14 @@ update-initramfs -c -k "$KVER"
 lsinitramfs /boot/initrd.img-"$KVER" > /tmp/initrd.list 2>/dev/null || true
 grep -q 'qcom_wdt\.ko' /tmp/initrd.list || { echo "::error::initramfs 缺 qcom_wdt.ko"; exit 1; }
 rm -f /tmp/initrd.list
+# 只在 initrd 里存在 .ko 不够（旧镜像也自带但没加载）：必须确认 conf/modules 里列了 qcom_wdt，
+# initramfs 的 load_modules 才会在挂根前 modprobe 它。
+rm -rf /tmp/imchk && mkdir -p /tmp/imchk
+( cd /tmp/imchk && zcat /boot/initrd.img-"$KVER" | cpio -id --quiet conf/modules 2>/dev/null || true )
+if ! grep -qx 'qcom_wdt' /tmp/imchk/conf/modules 2>/dev/null; then
+  echo "::error::initramfs conf/modules 未包含 qcom_wdt（看门狗无法在挂根前接管）"; exit 1
+fi
+rm -rf /tmp/imchk
 # 兜底：rootfs 也声明 modules-load（initramfs 已加载时 modprobe 为空操作）
 mkdir -p /etc/modules-load.d
 echo qcom_wdt > /etc/modules-load.d/qcom-wdt.conf
