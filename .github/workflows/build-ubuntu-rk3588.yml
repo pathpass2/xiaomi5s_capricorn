@@ -446,6 +446,7 @@ jobs:
           rm -f "$STAGE/rk3588-evb4-lpddr4-v10.dts"
           # .config 一并放进 boot 分区（armbian 更新惯例）
           cp "$KERNEL_SRC/.config" "$STAGE/config"
+          cp "$KERNEL_SRC/System.map" "$STAGE/System.map"
           echo "BOOT_STAGE=$STAGE" >> "$GITHUB_ENV"
           ls -lh "$STAGE/Image" "$STAGE/config"; ls "$STAGE/dtb/rockchip/" | head
 
@@ -571,6 +572,7 @@ jobs:
           #   extlinux.conf（distro boot 兜底）
           ASSETS="$GITHUB_WORKSPACE/rk3588"
           test -s "$ASSETS/boot.scr" && test -s "$ASSETS/armbianEnv.txt"
+          test -s "$ASSETS/boot.bmp" && test -s "$ASSETS/boot-desktop.png"
 
           for VER in $VERS; do
             echo "=========== assembling 3588-ubuntu${VER}.img ==========="
@@ -616,13 +618,27 @@ jobs:
             sudo rsync -aS --delete /tmp/rootfs-src/ /tmp/fullp2/
             sudo umount /tmp/rootfs-src
 
-            # 写入 boot 分区（真实 armbian 布局：Image + uInitrd + dtb + boot.scr + armbianEnv.txt）
+            # 写入 boot 分区（armbian 风格：带版本号的文件 + 无版本软链，一眼可见内核版本）
             sudo mount -o rw "${LOOPDEV}p1" /tmp/fullp1
-            sudo cp "$BOOT_STAGE/Image" /tmp/fullp1/Image
-            sudo ln -sf Image /tmp/fullp1/vmlinuz
-            sudo cp "$RUNNER_TEMP/uInitrd-${VER}" /tmp/fullp1/uInitrd
-            sudo mkdir -p /tmp/fullp1/dtb/rockchip
-            sudo cp "$BOOT_STAGE/dtb/rockchip/"*.dtb /tmp/fullp1/dtb/rockchip/
+            sudo cp "$BOOT_STAGE/Image" "/tmp/fullp1/vmlinuz-$KVER"
+            sudo ln -sf "vmlinuz-$KVER" /tmp/fullp1/Image
+            sudo cp "$RUNNER_TEMP/uInitrd-${VER}" "/tmp/fullp1/uInitrd-$KVER"
+            sudo ln -sf "uInitrd-$KVER" /tmp/fullp1/uInitrd
+            sudo mkdir -p "/tmp/fullp1/dtb-$KVER/rockchip"
+            sudo cp "$BOOT_STAGE/dtb/rockchip/"*.dtb "/tmp/fullp1/dtb-$KVER/rockchip/"
+            sudo ln -sfn "dtb-$KVER" /tmp/fullp1/dtb
+            sudo cp "$BOOT_STAGE/config" "/tmp/fullp1/config-$KVER"
+            sudo cp "$BOOT_STAGE/System.map" "/tmp/fullp1/System.map-$KVER"
+            # armbian 启动图（u-boot / plymouth）
+            sudo cp "$ASSETS/boot.bmp" /tmp/fullp1/boot.bmp
+            sudo cp "$ASSETS/boot-desktop.png" /tmp/fullp1/boot-desktop.png
+            sudo test -s "/tmp/fullp1/vmlinuz-$KVER" \
+              && sudo test -s "/tmp/fullp1/uInitrd-$KVER" \
+              && sudo test -s "/tmp/fullp1/dtb-$KVER/rockchip/rk3588-evb4-lpddr4-v10.dtb" \
+              && sudo test -s "/tmp/fullp1/config-$KVER" \
+              && sudo test -s "/tmp/fullp1/System.map-$KVER" \
+              && sudo test -L /tmp/fullp1/Image && sudo test -L /tmp/fullp1/uInitrd && sudo test -L /tmp/fullp1/dtb \
+              || { echo "::error::boot 分区版本化布局不完整"; exit 1; }
             # armbian boot.scr（原样使用，从 armbianEnv.txt 读参数）
             sudo cp "$ASSETS/boot.scr" /tmp/fullp1/boot.scr
             sudo cp "$ASSETS/boot.cmd" /tmp/fullp1/boot.cmd
@@ -704,7 +720,7 @@ jobs:
 
           === 镜像结构（GPT）===
             前 16MiB : bootloader（idbloader@32KB, u-boot.itb@8MB，已裸写进镜像）
-            分区 1   : BOOT   ext4 256MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）
+            分区 1   : BOOT   ext4 256MiB（armbian 风格：vmlinuz-$KVER / uInitrd-$KVER / dtb-$KVER / config-$KVER / System.map-$KVER + Image、uInitrd、dtb 软链 + boot.bmp / boot-desktop.png + boot.scr / armbianEnv.txt）
             分区 2   : ROOTFS ext4（Ubuntu Server + 内核模块 + 固件；首次启动自动扩容到介质最大）
 
           === 解压镜像（单文件 .img.zip 直接解压；仅当超 2GiB 才有 .zip.part* 分卷）===
@@ -780,7 +796,7 @@ jobs:
 
             **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
 
-            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
+            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，armbian 风格版本化文件 vmlinuz-$KVER/uInitrd-$KVER/dtb-$KVER/config-$KVER/System.map-$KVER + Image/uInitrd/dtb 软链 + boot.bmp/boot-desktop.png + boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
           RELBODY
           if [ -z "$REL_ID" ]; then
             REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
