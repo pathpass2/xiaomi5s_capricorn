@@ -159,10 +159,19 @@ done
 systemctl disable systemd-repart.service 2>/dev/null || true
 
 echo "=========== /etc/fstab（boot + rootfs 按 UUID 挂载）==========="
-cat > /etc/fstab <<FSTAB
+if [ "${BOOT_LAYOUT:-disk}" = "update" ]; then
+  # update.img 布局：分区 1 uboot / 分区 2 boot(Android boot.img, 非 ext4) / 分区 3 rootfs
+  # boot 分区是 Android boot image，不能按 ext4 挂载；内核 cmdline 来自 dts chosen bootargs
+  # (root=/dev/mmcblk0p3)，fstab 只保留根分区（按 UUID）。
+  cat > /etc/fstab <<FSTAB
+UUID=$ROOT_UUID / ext4 defaults,noatime 0 1
+FSTAB
+else
+  cat > /etc/fstab <<FSTAB
 UUID=$ROOT_UUID / ext4 defaults,noatime 0 1
 UUID=$BOOT_UUID /boot ext4 defaults,noatime 0 2
 FSTAB
+fi
 
 echo "=========== 首次启动扩容 rootfs（分区 2）==========="
 cat > /usr/local/sbin/grow-rootfs.sh <<'GROW'

@@ -1,0 +1,575 @@
+name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [update.img]
+
+on:
+  workflow_dispatch:
+    inputs:
+      rootfs_versions:
+        description: "Rootfs Ubuntu versions to build"
+        type: choice
+        required: true
+        default: "24.04+26.04"
+        options:
+          - "24.04+26.04"
+          - "24.04"
+          - "26.04"
+      kernel_ref:
+        description: "Linux kernel source ref (pathpass2/linux)"
+        type: choice
+        required: true
+        default: "master"
+        options:
+          - "master"
+          - "latest"
+      uboot_ref:
+        description: "U-Boot source ref (rockchip-linux/u-boot)"
+        type: choice
+        required: true
+        default: "next-dev"
+        options:
+          - "next-dev"
+          - "master"
+      apt_mirror:
+        description: "APT mirror host (no scheme, no path)"
+        required: true
+        default: "mirrors.ustc.edu.cn"
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  BOARD: rk3588-evb4-lpddr4-v10
+  MNT: /mnt/rootfs
+  BUILD_IMG_SIZE: 10G      # 构建 rootfs 用的临时镜像上限（打包前缩到实际 + 512MiB）
+  USER_NAME: pathpass2
+  ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
+  BOOT_UUID: "b1a7c3d9-6e42-4f8a-9c15-2d7e0a4b6f31"
+  CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2 工具链（GITHUB_PATH 里）
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout this repo (contains rk3588 assets)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host dependencies
+        run: |
+          set -euxo pipefail
+          sudo mkdir -p /etc/apt/apt.conf.d
+          sudo tee /etc/apt/apt.conf.d/99-retries >/dev/null <<'APT'
+          Acquire::Retries "10";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          APT
+          # bindeb-pkg 需要 arm64 的 libssl-dev，先开 multiarch 再 update
+          sudo dpkg --add-architecture arm64
+          sudo tee /etc/apt/sources.list > /dev/null <<EOF
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
+          for i in 1 2 3; do
+            sudo apt-get update -y && break
+            echo "::warning::apt-get update failed, retry $i/3"
+            sleep 10
+          done
+          sudo apt-get install -y --no-install-recommends gcc-12-base:arm64 libgcc-s1:arm64 libc6:arm64 || true
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libc6-dev libssl-dev libssl-dev:arm64 libgnutls28-dev \
+            libncurses-dev gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
+            swig python3-dev python3-setuptools \
+            liblz4-tool python3-pyelftools \
+            debhelper libelf-dev libdw-dev \
+            initramfs-tools busybox-static \
+            qemu-user-static qemu-utils debootstrap \
+            e2fsprogs dosfstools mtools \
+            parted fdisk wget curl unzip zip git rsync
+          # ARM 官方工具链 14.2（参考 workflow 同款，内核用；rockchip u-boot 用 apt 的 gcc-aarch64-linux-gnu）
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          TC="$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin"
+          echo "$TC" >> "$GITHUB_PATH"
+          "$TC/aarch64-none-linux-gnu-gcc" --version | head -1
+          /usr/bin/aarch64-linux-gnu-gcc --version | head -1
+
+      - name: Install Latest LZ4
+        run: |
+          set -euxo pipefail
+          # 参考 rk3588-evb4-lpddr4-v10.yml：make ...img 的 Image.lz4 需要新版 lz4
+          LZ4_LATEST=$(curl -s https://api.github.com/repos/lz4/lz4/releases/latest | grep 'tarball_url' | cut -d\" -f4)
+          wget "$LZ4_LATEST" -O lz4-latest.tar.gz
+          tar -xzf lz4-latest.tar.gz
+          cd lz4-lz4-*
+          make -j"$(nproc)"
+          sudo make install
+          sudo ldconfig
+          lz4 --version
+
+      - name: Resolve refs
+        run: |
+          set -euo pipefail
+          KERNEL_REF_SET="${{ inputs.kernel_ref }}"
+          if [ "$KERNEL_REF_SET" = "latest" ]; then
+            KERNEL_REF_SET=$(git ls-remote --tags --refs https://github.com/pathpass2/linux.git \
+              | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
+            test -n "$KERNEL_REF_SET"
+          fi
+          echo "KERNEL_REF=$KERNEL_REF_SET" >> "$GITHUB_ENV"
+          echo "UBOOT_REF=${{ inputs.uboot_ref }}" >> "$GITHUB_ENV"
+          echo "::notice::kernel_ref=$KERNEL_REF_SET uboot_ref=${{ inputs.uboot_ref }}"
+
+      - name: Clone mainline kernel source
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
+          echo "KERNEL_SRC=$RUNNER_TEMP/kernel" >> "$GITHUB_ENV"
+          echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
+            | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Fix Script Permissions
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          find . -type f -name "*.sh" -exec chmod +x {} \;
+          find . -type f -name "mkimg" -exec chmod +x {} \;
+          find . -type f -name "resource_tool" -exec chmod +x {} \;
+          find . -type f -name "mkbootimg" -exec chmod +x {} \;
+          find . -type f -name "repack-bootimg" -exec chmod +x {} \;
+          chmod +x ./scripts/*
+
+      - name: Clone Rockchip U-Boot and rkbin
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/rockchip"
+          cd "$RUNNER_TEMP/rockchip"
+          git clone --depth 1 --branch "$UBOOT_REF" https://github.com/rockchip-linux/u-boot.git uboot
+          # rkbin 只需 rk35 blobs / ini / tools（loaderimage 等），稀疏检出减小下载
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/rockchip-linux/rkbin.git rkbin
+          cd rkbin
+          git sparse-checkout set bin/rk35 RKBOOT RKTRUST tools
+          test -d bin/rk35
+          test -f RKTRUST/RK3588TRUST.ini
+          test -f RKBOOT/RK3588MINIALL.ini
+          test -f tools/loaderimage
+          test -f ../uboot/make.sh
+          test -f ../uboot/configs/rk3588_defconfig
+          echo "UBOOT_SRC=$RUNNER_TEMP/rockchip/uboot" >> "$GITHUB_ENV"
+          echo "RKBIN_SRC=$RUNNER_TEMP/rockchip/rkbin" >> "$GITHUB_ENV"
+
+      - name: Build Rockchip U-Boot (uboot.img FIT)
+        run: |
+          set -euxo pipefail
+          cd "$UBOOT_SRC"
+          # 官方 make.sh 期望 ../rkbin 与 ../prebuilts/gcc/... 布局：
+          # rkbin 已克隆到同级；prebuilts 目录建出并软链 apt 的 aarch64-linux-gnu- 工具链
+          # （make.sh 内部前缀是 aarch64-none-linux-gnu-，软链名对齐即可）
+          UBIN="$(dirname "$UBOOT_SRC")/prebuilts/gcc/linux-x86/aarch64/gcc-arm-10.3-2021.07_x86_64_aarch64-none-linux-gnu/bin"
+          mkdir -p "$UBIN"
+          for t in gcc g++ cpp ld as ar nm objcopy objdump strip addr2line readelf ranlib; do
+            if [ -x "/usr/bin/aarch64-linux-gnu-$t" ]; then
+              ln -sf "/usr/bin/aarch64-linux-gnu-$t" "$UBIN/aarch64-none-linux-gnu-$t"
+            fi
+          done
+          chmod +x "$RKBIN_SRC/tools/"* 2>/dev/null || true
+          # rk3588_defconfig (rockchip) 开启 CONFIG_ROCKCHIP_FIT_IMAGE_PACK：make.sh rk3588 会
+          # 编 SPL/TPL/u-boot 并按 RKTRUST/RK3588TRUST.ini 打 FIT uboot.img（含 BL31 + OP-TEE）
+          bash ./make.sh rk3588 2>&1 | tee /tmp/uboot-build.log
+          test -s uboot.img || { echo "::error::rockchip u-boot 未产出 uboot.img"; exit 1; }
+          python3 - <<'PY'
+          import struct
+          b = open('uboot.img', 'rb').read()
+          magic = struct.unpack_from('>I', b, 0)[0]
+          assert magic == 0xd00dfeed, f'uboot.img 不是 FIT(dtb): {magic:#x}'
+          assert len(b) <= 0x2000 * 512, f'uboot.img {len(b)} 超过 uboot 分区 4MiB'
+          print('uboot.img FIT ok, size', len(b))
+          PY
+          ls -lh uboot.img
+
+      - name: Configure and build kernel (repo defconfig / boot.img / modules / debs)
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 参考本仓库主线 workflow：defconfig 统一使用仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
+          cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig" \
+             "$KERNEL_SRC/arch/arm64/configs/rk3588_defconfig"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
+          # dtb 只编译 rk3588 系列（全量 make dtbs 会编 px30/rk3399 等无关板子）
+          cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
+          RK3588_DTBS=""
+          for dts in rk3588*.dts; do
+            [ -e "$dts" ] || continue
+            RK3588_DTBS="$RK3588_DTBS rockchip/${dts%.dts}.dtb"
+          done
+          cd "$KERNEL_SRC"
+          echo "::notice::rk3588 dtbs:$RK3588_DTBS"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" $RK3588_DTBS
+          # 参考 pathpass2/linux rk3588-evb4-lpddr4-v10.yml：
+          # make rk3588-evb4-lpddr4-v10.img -> rockchip dtb + Image.lz4 + modules + scripts/mkimg
+          # （resource.img 含 dtb；boot.img 此时无 ramdisk，稍后放入仓库 initrd 再重打一次）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+            rk3588-evb4-lpddr4-v10.img
+          test -s boot.img && test -s resource.img
+          mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            modules_install INSTALL_MOD_STRIP=1 \
+            INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb
+          # 与主线 workflow 一致：从 kernel.release 读干净版本号并打 deb
+          KVER=$(cat "$KERNEL_SRC/include/config/kernel.release" | sed -E 's/[+].*$//; s/-dirty$//')
+          echo "KVER=$KVER" >> "$GITHUB_ENV"
+          MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
+          MODNAME=$(basename "$MODDIR")
+          if [ "$MODNAME" != "$KVER" ]; then
+            mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          fi
+          MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          rm -rf "$MDIR/build"
+          ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
+          mkdir -p "$RUNNER_TEMP/kernel-debs"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
+          cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
+          cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
+          mkdir -p "$DM/DEBIAN"
+          printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
+          DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
+          cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/Makefile" "$HD/"
+          cp -a "$KERNEL_SRC/scripts" "$HD/"
+          mkdir -p "$HD/arch/arm64"
+          cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/include" "$HD/"
+          cp -a "$KERNEL_SRC/.config" "$HD/"
+          mkdir -p "$DH/DEBIAN"
+          printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
+          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr/include"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
+            INSTALL_HDR_PATH="$HL2/usr/include"
+          mkdir -p "$HL2/DEBIAN"
+          printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
+          ls -lh "$RUNNER_TEMP/kernel-debs"
+          ls -lh arch/arm64/boot/Image arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb boot.img resource.img
+
+      - name: Build rootfs for Ubuntu versions (update.img layout)
+        env:
+          APT_MIRROR: ${{ inputs.apt_mirror }}
+          USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
+        run: |
+          set -euxo pipefail
+          STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-rk3588-evb4-update" >> "$GITHUB_ENV"
+          OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+            *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
+          esac
+          cleanup() {
+            local rc=$?; set +e
+            sudo umount -R "$MNT" 2>/dev/null
+            if mountpoint -q "$MNT"; then sleep 2; sudo fuser -km "$MNT" 2>/dev/null; sudo umount -R "$MNT"; fi
+            return $rc
+          }
+          trap cleanup EXIT
+          for VER in $VERS; do
+            case "$VER" in
+              24.04) SUITE=noble ;;
+              26.04) SUITE=resolute ;;
+            esac
+            echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
+            UBUNTU_BASE=$(curl -fsSL "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/" \
+              | grep -o "ubuntu-base-${VER}[^\"']*-base-arm64.tar.gz" | head -n1)
+            test -n "$UBUNTU_BASE" || { echo "::error::no ubuntu-base tarball for $VER"; exit 1; }
+            curl -fL --retry 3 \
+              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}" \
+              -o /tmp/ubuntu-base.tar.gz
+
+            ROOTFS_IMG="$OUT/rootfs-${VER}.img"
+            rm -f "$ROOTFS_IMG"
+            qemu-img create -f raw "$ROOTFS_IMG" "$BUILD_IMG_SIZE"
+            mkfs.ext4 -F -L "rootfs" -U "$ROOT_UUID" "$ROOTFS_IMG"
+            [ "$(blkid -o value -s UUID "$ROOTFS_IMG")" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch"; exit 1; }
+            sudo mkdir -p "$MNT"
+            sudo mount -o loop "$ROOTFS_IMG" "$MNT"
+            sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+            sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+            sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+            for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+            sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
+            printf '%s\n' \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
+              | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
+            sudo cp "$GITHUB_WORKSPACE/rk3588/configure-chroot.sh" "$MNT/tmp/configure-chroot.sh"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch/ascii"
+            sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
+            sudo cp -a "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/"
+            test -d "$GITHUB_WORKSPACE/rk3588/firmware/brcm" || { echo "::error::repo rk3588/firmware missing"; exit 1; }
+            sudo cp -a "$GITHUB_WORKSPACE/rk3588/firmware/." "$MNT/tmp/firmware/"
+            sudo chroot "$MNT" env \
+              SUITE="$SUITE" KVER="$KVER" \
+              APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
+              USER_PASSWORD="$USER_PASSWORD" \
+              ROOT_UUID="$ROOT_UUID" BOOT_UUID="$BOOT_UUID" \
+              BOOT_LAYOUT=update \
+              /bin/bash /tmp/configure-chroot.sh
+
+            # chroot 内生成的 initrd -> boot.img 的 ramdisk（与主线 workflow 同一份 initrd 逻辑）
+            sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
+            INITRD_SZ=$(stat -c%s "$OUT/initrd-${VER}.img")
+            [ "$INITRD_SZ" -gt 0 ] && [ "$INITRD_SZ" -lt 41943040 ] \
+              || { echo "::error::initrd size invalid: $INITRD_SZ"; exit 1; }
+
+            # 清 staging + 绑定挂载，先卸载再做 e2fsck/缩容（不能在挂载状态下操作）
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" \
+              "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh" "$MNT/usr/bin/qemu-aarch64-static"
+            sudo sync
+            sudo umount -R "$MNT" 2>/dev/null || true
+            if mountpoint -q "$MNT"; then
+              sleep 2; sudo fuser -km "$MNT" 2>/dev/null || true; sudo umount -R "$MNT"
+            fi
+            ! mountpoint -q "$MNT" || { echo "::error::$MNT still mounted"; exit 1; }
+            set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs ($rc)"; exit 1; }
+            # 10G 临时镜像 -> 缩到实际最小体积，再补 512MiB 余量
+            #（首次启动 grow-rootfs 用 parameter rootfs:grow + growpart/resize2fs 扩到整盘）
+            resize2fs -M "$ROOTFS_IMG"
+            BLOCKS=$(dumpe2fs -h "$ROOTFS_IMG" 2>/dev/null | awk -F: '/^Block count:/{gsub(/ /,"",$2);print $2}')
+            BSIZE=$(dumpe2fs -h "$ROOTFS_IMG" 2>/dev/null | awk -F: '/^Block size:/{gsub(/ /,"",$2);print $2}')
+            truncate -s $(( BLOCKS * BSIZE + 512 * 1024 * 1024 )) "$ROOTFS_IMG"
+            resize2fs "$ROOTFS_IMG"
+            set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::fs errors after resize on $VER"; exit 1; }
+            [ "$(blkid -o value -s UUID "$ROOTFS_IMG")" = "$ROOT_UUID" ] \
+              || { echo "::error::rootfs UUID mismatch after resize"; exit 1; }
+            echo "::notice::rootfs $VER final $(( $(stat -c%s "$ROOTFS_IMG") / 1024 / 1024 )) MiB, initrd ${INITRD_SZ}B"
+          done
+
+      - name: Build Android boot.img (Image + repo initrd ramdisk + resource dtb)
+        run: |
+          set -euxo pipefail
+          OUT="$GITHUB_WORKSPACE/output"
+          # 用首个可用版本的 initrd（MODULES=list 空模块列表，两版 initrd 等价）
+          INITRD=$(ls "$OUT"/initrd-*.img | head -n1)
+          test -s "$INITRD"
+          # 参考 pathpass2/linux rk3588-evb4-lpddr4-v10.yml：scripts/mkimg 在 objtree 存在
+          # ramdisk.img 时会把它打进 boot.img（Image + ramdisk + resource.img(dtb)）
+          cp "$INITRD" "$KERNEL_SRC/ramdisk.img"
+          cd "$KERNEL_SRC"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" rk3588-evb4-lpddr4-v10.img
+          test -s boot.img
+          python3 - "$INITRD" <<'PY'
+          import struct, sys, os
+          initrd_sz = os.path.getsize(sys.argv[1])
+          b = open('boot.img', 'rb').read()
+          assert b[:8] == b'ANDROID!', 'boot.img 不是 Android boot image'
+          (ksize, kaddr, rsize, raddr, ssize, saddr, tags, pagesize) = struct.unpack_from('<8I', b, 8)
+          assert ksize > 0, 'kernel 段为空'
+          assert rsize == initrd_sz, f'ramdisk 大小不匹配: header={rsize} initrd={initrd_sz}'
+          assert ssize > 0, 'second(resource.img/dtb) 段为空'
+          assert pagesize in (2048, 4096), f'异常 pagesize={pagesize}'
+          pad = lambda n: (n + pagesize - 1) // pagesize * pagesize if n else 0
+          total = pagesize + pad(ksize) + pad(rsize) + pad(ssize)
+          assert total <= 0x20000 * 512, f'boot.img {total} 超过 boot 分区 64MiB'
+          print(f'boot.img ok: kernel={ksize} ramdisk={rsize} second={ssize} total={total} ({total // 1024 // 1024}MiB)')
+          PY
+          cp -f boot.img "$OUT/boot.img"
+          ls -lh "$OUT/boot.img"
+
+      - name: Package update.img (afptool + rkImageMaker) per rootfs version
+        run: |
+          set -euxo pipefail
+          OUT="$GITHUB_WORKSPACE/output"
+          TOOLS="$RUNNER_TEMP/rkpack"; rm -rf "$TOOLS"; mkdir -p "$TOOLS"
+          cp "$GITHUB_WORKSPACE/rk3588/rkImageMaker" "$GITHUB_WORKSPACE/rk3588/afptool" "$TOOLS/"
+          chmod +x "$TOOLS/rkImageMaker" "$TOOLS/afptool"
+          test -s "$UBOOT_SRC/uboot.img"
+          test -s "$OUT/boot.img"
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+          esac
+          for VER in $VERS; do
+            PACK="$RUNNER_TEMP/pack-${VER}"; rm -rf "$PACK"; mkdir -p "$PACK"
+            cp "$GITHUB_WORKSPACE/rk3588/parameter.txt" "$GITHUB_WORKSPACE/rk3588/package-file" "$PACK/"
+            cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$PACK/MiniLoaderAll.bin"
+            cp "$UBOOT_SRC/uboot.img" "$PACK/uboot.img"
+            cp "$OUT/boot.img" "$PACK/boot.img"
+            cp "$OUT/rootfs-${VER}.img" "$PACK/rootfs.img"
+            AAP="$RUNNER_TEMP/update-${VER}.img"
+            OUT_IMG="$OUT/RK3588-ubuntu${VER}-update.img"
+            rm -f "$AAP" "$OUT_IMG"
+            # 1) afptool 打 RKAF 固件包（目录内 package-file/parameter.txt/各分区镜像）
+            ( cd "$PACK" && "$TOOLS/afptool" -pack . "$AAP" )
+            test -s "$AAP"
+            [ "$(head -c 4 "$AAP")" = "RKAF" ] || { echo "::error::afptool 输出非 RKAF"; exit 1; }
+            # 2) rkImageMaker 加 MiniLoaderAll.bin（作 loader/boot.bin）+ RK3588 头 -> update.img
+            "$TOOLS/rkImageMaker" -RK3588 "$PACK/MiniLoaderAll.bin" "$AAP" "$OUT_IMG" -os_type:androidos
+            test -s "$OUT_IMG"
+            [ "$(head -c 4 "$OUT_IMG")" = "RKFW" ] || { echo "::error::rkImageMaker 输出非 RKFW"; exit 1; }
+            # 3) 单文件 zip；仅当 >2000MiB 才分卷（GitHub Release 单文件 2GiB 上限）
+            ZIP="$OUT_IMG.zip"
+            rm -f "$ZIP" "$ZIP".part*
+            ( cd "$OUT" && zip -9 -q "$(basename "$ZIP")" "$(basename "$OUT_IMG")" )
+            rm -f "$OUT_IMG" "$AAP" "$OUT/rootfs-${VER}.img"
+            rm -rf "$PACK"
+            ZIP_BYTES=$(stat -c%s "$ZIP")
+            if [ "$ZIP_BYTES" -gt $((2000*1024*1024)) ]; then
+              split -b 1900M -d -a 2 "$ZIP" "$ZIP.part"
+              rm -f "$ZIP"
+              echo "::notice::update.img $VER zipped ${ZIP_BYTES}B -> $(ls "$ZIP".part* | xargs -n1 basename | tr '\n' ' ')"
+            else
+              echo "::notice::update.img $VER -> $(basename "$ZIP") ($((ZIP_BYTES/1024/1024))MiB)"
+            fi
+          done
+
+      - name: Verify and package release assets
+        run: |
+          set -euxo pipefail
+          OUT="$GITHUB_WORKSPACE/output"
+          # 内核 deb（同主线 workflow，随 release 上传）
+          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          test -n "$(ls "$OUT"/linux-image-*.deb 2>/dev/null)"
+          # 单独提供 boot.img / uboot.img / loader / parameter / package-file，便于只刷部分分区
+          cp "$KERNEL_SRC/boot.img" "$OUT/rk3588-evb4-lpddr4-v10-boot-${KVER}.img"
+          cp "$UBOOT_SRC/uboot.img" "$OUT/uboot.img"
+          cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
+          cp "$GITHUB_WORKSPACE/rk3588/parameter.txt" "$OUT/parameter.txt"
+          cp "$GITHUB_WORKSPACE/rk3588/package-file" "$OUT/package-file"
+          cat > "$OUT/README.txt" <<EOF
+          Ubuntu Server (24.04 + 26.04) update.img — RK3588 EVB4-LP4-V10
+          内核: pathpass2/linux $KERNEL_REF ($KVER)，defconfig 来自本仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
+          initrd/modules/deb: 与本仓库主线 workflow 相同方式生成
+          U-Boot: rockchip-linux/u-boot $UBOOT_REF（官方 U-Boot，FIT uboot.img 含 BL31/OP-TEE）
+          rootfs UUID: $ROOT_UUID
+          构建时间: $STAMP CST
+
+          === 分区布局（parameter.txt, TYPE: GPT）===
+            loader   : MiniLoaderAll.bin（已内置于 update.img 头部）
+            uboot    : 8MiB 起 4MiB（uboot.img FIT）
+            boot     : 12MiB 起 64MiB（Android boot.img: Image + initrd ramdisk + resource(dtb)）
+            rootfs   : 76MiB 起至介质末尾（ext4，首次启动 grow-rootfs 自动 growpart + resize2fs 扩容）
+
+          === 解压（单个 zip；仅当资产名带 .part* 后缀时才分卷）===
+            unzip RK3588-ubuntu24.04-update.img.zip        # 得到 RK3588-ubuntu24.04-update.img，或 26.04
+            # 分卷时：cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip
+
+          === 刷机（update.img 整包升级）===
+            Windows: RKDevTool -> 升级固件 -> 选择 update.img -> 升级
+            Linux  : upgrade_tool UF RK3588-ubuntu24.04-update.img
+            （MiniLoaderAll.bin 已内置在 update.img 头部，也单独提供）
+
+          内核 cmdline（来自 dts chosen bootargs）:
+            root=/dev/mmcblk0p3 rootfstype=ext4 rw rootwait console=ttyS2,1500000 net.ifnames=0
+          默认用户: $USER_NAME  密码: ROOTFS_PASSWORD secret（未设置则 1234）
+          网络: netplan (renderer=NetworkManager)；WiFi/蓝牙固件已内置
+          本目录同时提供 rkImageMaker / afptool / parameter.txt / package-file，可手动重新打包
+          EOF
+          echo "===== final release assets ====="
+          find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
+
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/${{ env.RELEASE_TAG }}" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
+
+      - name: Ensure release exists (create if deleted)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
+
+            Ubuntu ARM64 Server **update.img 整包固件** for **RK3588 EVB4-LP4-V10**。U-Boot 使用 Rockchip 官方 `rockchip-linux/u-boot`，内核使用 `pathpass2/linux` 主线源码 + 本仓库 defconfig/initrd/modules 配置，通过 `afptool + rkImageMaker` 打包成瑞芯微 `update.img`。
+
+            ## 登录信息
+
+            - 账户：`pathpass2` / `root`
+            - 密码：`1234`（sudo 免密，PermitRootLogin yes）
+
+            | 项目 | 值 |
+            |---|---|
+            | rootfs UUID | `${{ env.ROOT_UUID }}` |
+            | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+            | U-Boot 源码 | `rockchip-linux/u-boot` `${{ inputs.uboot_ref }}` |
+            | 构建时间 | ${{ env.STAMP }} CST |
+
+            **资产**
+            - `RK3588-ubuntu24.04-update.img.zip`：Ubuntu 24.04 (noble) update.img（单个压缩包，解压即得 `.img`）
+            - `RK3588-ubuntu26.04-update.img.zip`：Ubuntu 26.04 (resolute) update.img（单个压缩包，解压即得 `.img`）
+            - `rk3588-evb4-lpddr4-v10-boot-${{ env.KVER }}.img`：Android boot.img（Image + repo initrd ramdisk + resource dtb）
+            - `uboot.img`：Rockchip 官方 U-Boot FIT（含 BL31 + OP-TEE）
+            - `MiniLoaderAll.bin` / `parameter.txt` / `package-file`：瑞芯微刷机 loader 与分区配置
+            - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包
+            - `README.txt`：分区布局与刷机说明
+
+            **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip RK3588-ubuntu24.04-update.img.zip`；分卷则先 `cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip`
+
+            **刷机**：Windows 用 RKDevTool「升级固件」选择 `update.img`；Linux 用 `upgrade_tool UF RK3588-ubuntu24.04-update.img`
+
+            分区布局：`uboot` 8MiB/4MiB → `boot` 12MiB/64MiB（Android boot.img）→ `rootfs` 76MiB 起到介质末尾（ext4，首次启动自动扩容）。
+          RELBODY
+          if [ -z "$REL_ID" ]; then
+            REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+            test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
+            echo "::notice::created release $REL_ID (was deleted)"
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+          else
+            echo "::notice::existing release $REL_ID, updating body"
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+          fi
+
+      - name: Upload release (gh CLI; ensure step already created release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          gh release upload "$TAG" "${{ github.workspace }}/output/*" --clobber
+          echo "::notice::assets uploaded to $TAG"
