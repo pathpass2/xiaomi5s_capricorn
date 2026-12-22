@@ -256,7 +256,18 @@ PRESET
 
 echo "=========== initramfs ==========="
 sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
+# 关键：qcom_wdt 必须在 initramfs 阶段尽早加载。U-Boot/XBL 交棒前已启用 APSS 看门狗（超时约 5s），
+# 之前该模块是 =m 且不在 initramfs，要等 rootfs udev coldplug 才 modprobe（约 4.6s，插 USB/冷插更慢），
+# 一旦超时硬件直接复位：内核无 oops/panic 日志、黑屏、每次启动只有十几%概率赢下竞态（多次重启才能进）。
+# initramfs-tools 的 load_modules 在挂根前 modprobe，进内核后立刻把看门狗重设为 30s 并由 watchdog core 喂养。
+grep -qx 'qcom_wdt' /etc/initramfs-tools/modules 2>/dev/null || echo 'qcom_wdt' >> /etc/initramfs-tools/modules
 update-initramfs -c -k "$KVER"
+lsinitramfs /boot/initrd.img-"$KVER" > /tmp/initrd.list 2>/dev/null || true
+grep -q 'qcom_wdt\.ko' /tmp/initrd.list || { echo "::error::initramfs 缺 qcom_wdt.ko"; exit 1; }
+rm -f /tmp/initrd.list
+# 兜底：rootfs 也声明 modules-load（initramfs 已加载时 modprobe 为空操作）
+mkdir -p /etc/modules-load.d
+echo qcom_wdt > /etc/modules-load.d/qcom-wdt.conf
 # initramfs 拷进 boot staging 在 runner 侧做（chroot 内无 $MNT/$BOOT_BUILD 变量）
 
 echo "=========== 收尾配置：扩容 / 虚拟键盘 / fastfetch（提前到断言之前）==========="
@@ -336,7 +347,7 @@ done
 # 收尾配置断言：必须是「非空且可执行」，只查 -e 曾放过 0 字节文件（img2simg 抢写导致）
 for f in /etc/motd \
          /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
-         /etc/modules-load.d/uinput.conf \
+         /etc/modules-load.d/uinput.conf /etc/modules-load.d/qcom-wdt.conf \
          /etc/systemd/system/quiet-console.service \
          /etc/systemd/system/console-font.service \
          /etc/default/console-setup \
