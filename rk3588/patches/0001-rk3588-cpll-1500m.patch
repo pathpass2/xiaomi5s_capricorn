@@ -1,0 +1,34 @@
+From: pathpass2 <pathpass2@users.noreply.github.com>
+Subject: [PATCH] rk3588: assign PLL_CPLL to 1500MHz in cru node
+
+Rockchip U-Boot leaves CPLL at 1188MHz, so clk_gmac_125m (cpll/12) runs at
+99MHz and RGMII TX on gmac1 is broken (link up, RX ok, TX frames never get
+answers, DHCP fails). Add PLL_CPLL to the PLL group of cru assigned-clocks
+with 1500MHz so the kernel programs CPLL itself (1500/12 = 125MHz).
+Placed right after PLL_GPLL so downstream assigned clocks are computed
+against the final CPLL rate.
+
+---
+ arch/arm64/boot/dts/rockchip/rk3588-base.dtsi | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+--- a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
+@@ -745,7 +745,7 @@
+ 		assigned-clocks =
+ 			<&cru PLL_PPLL>, <&cru PLL_AUPLL>,
+ 			<&cru PLL_NPLL>, <&cru PLL_GPLL>,
+-			<&cru ACLK_CENTER_ROOT>,
++			<&cru PLL_CPLL>, <&cru ACLK_CENTER_ROOT>,
+ 			<&cru HCLK_CENTER_ROOT>, <&cru ACLK_CENTER_LOW_ROOT>,
+ 			<&cru ACLK_TOP_ROOT>, <&cru PCLK_TOP_ROOT>,
+ 			<&cru ACLK_LOW_TOP_ROOT>, <&cru PCLK_PMU0_ROOT>,
+@@ -755,7 +755,7 @@
+ 		assigned-clock-rates =
+ 			<1100000000>, <786432000>,
+ 			<850000000>, <1188000000>,
+-			<702000000>,
++			<1500000000>, <702000000>,
+ 			<400000000>, <500000000>,
+ 			<800000000>, <100000000>,
+ 			<400000000>, <100000000>,
