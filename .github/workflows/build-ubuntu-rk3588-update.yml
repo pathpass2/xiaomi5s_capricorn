@@ -498,6 +498,48 @@ jobs:
               || ls "$OUT/RK3588-ubuntu${VER}-update.img.zip.part"* >/dev/null 2>&1 \
               || { echo "::error::missing update.img zip for $VER"; exit 1; }
           done
+          # 根据 parameter.txt 生成 RKDevTool「下载镜像」配置 ubuntu.cfg（RKDevTool 二进制 ConfigFile 格式）
+          # 行: Loader(MiniLoaderAll.bin,0) / uboot(uboot.img,0x4000) / boot(boot.img,0x6000)
+          #     / rootfs-<ver>(rootfs-<ver>.img,0x26000)，多个 rootfs 默认不勾选，按需勾选对应版本
+          python3 - "$OUT" $VERS <<'PY'
+          import os, struct, sys, time
+          out, vers = sys.argv[1], sys.argv[2:]
+          param = open(os.path.join(os.environ['GITHUB_WORKSPACE'], 'rk3588', 'parameter.txt'), encoding='utf-8').read()
+          spec = param.split('CMDLINE:')[1].split('mtdparts=')[1].split(':', 1)[1].strip()
+          parts = {}
+          for item in spec.split(','):
+              _, rest = item.split('@', 1)
+              offset_hex, name = rest.split('(', 1)
+              name = name.split(')', 1)[0].split(':')[0]
+              parts[name] = int(offset_hex, 16)
+          assert parts['uboot'] == 0x4000 and parts['boot'] == 0x6000 and parts['rootfs'] == 0x26000, parts
+          bs = chr(92)
+          prefix = 'D:' + bs + 'rk3588' + bs + 'update' + bs
+          def enc(text, nchars):
+              b = text.encode('utf-16-le')
+              assert len(b) < nchars * 2, text
+              return b + bytes(nchars * 2 - len(b))
+          rows = [
+              ('Loader', prefix + 'MiniLoaderAll.bin', 0, 1),
+              ('uboot', prefix + 'uboot.img', parts['uboot'], 1),
+              ('boot', prefix + 'boot.img', parts['boot'], 1),
+          ]
+          for v in vers:
+              rows.append(('rootfs-' + v, prefix + 'rootfs-' + v + '.img', parts['rootfs'], 1 if len(vers) == 1 else 0))
+          now = time.localtime()
+          syst = (now.tm_year, now.tm_mon, (now.tm_wday + 1) % 7 + 1, now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec, 0)
+          blob = bytearray(b'CFG' + bytes([0]) + struct.pack('<H', 29) + struct.pack('<8H', *syst)
+                           + bytes([len(rows)]) + struct.pack('<I', 29) + struct.pack('<H', 610))
+          for name, path, addr, enabled in rows:
+              rec = (struct.pack('<H', 610) + enc(name, 40) + enc(path, 255) + bytes([0, 0xb6])
+                     + struct.pack('<IIII', 0x00ec028a, 0, addr, enabled))
+              assert len(rec) == 610
+              blob += rec
+          assert len(blob) == 29 + 610 * len(rows)
+          open(os.path.join(out, 'ubuntu.cfg'), 'wb').write(blob)
+          print('ubuntu.cfg rows:', [(r[0], hex(r[2]), r[3]) for r in rows])
+          PY
+          test -s "$OUT/ubuntu.cfg"
           echo "===== final release assets ====="
           find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
 
@@ -547,11 +589,14 @@ jobs:
             - `boot.img`：Android boot.img（Image + initrd ramdisk + resource(dtb + logo.bmp)）
             - `uboot.img`：Rockchip 官方 U-Boot FIT（含 BL31 + OP-TEE）
             - `MiniLoaderAll.bin`：瑞芯微刷机 loader
+            - `ubuntu.cfg`：RKDevTool「下载镜像」配置文件（按 parameter.txt 分区偏移生成：Loader / uboot@0x4000 / boot@0x6000 / rootfs@0x26000；rootfs-24.04 与 rootfs-26.04 各一行，默认不勾选，按需勾选其一）
             - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包
 
             **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip RK3588-ubuntu24.04-update.img.zip`；分卷则先 `cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip`
 
             **刷机**：Windows 用 RKDevTool「升级固件」选择 `update.img`；Linux 用 `upgrade_tool UF RK3588-ubuntu24.04-update.img`
+
+            **单分区刷写（ubuntu.cfg）**：把 `ubuntu.cfg` 与 `MiniLoaderAll.bin`、`uboot.img`、`boot.img`、`rootfs-24.04.img` / `rootfs-26.04.img` 放在同一文件夹；RKDevTool「下载镜像」页右键「导入配置」选 `ubuntu.cfg`，若路径对不上右键「路径转换」选择该文件夹，勾选「强制按地址写」，再只勾选要刷的分区（rootfs 两个版本选一个）后点「执行」。
 
             分区布局：`uboot` 8MiB/4MiB → `boot` 12MiB/64MiB（Android boot.img）→ `rootfs` 76MiB 起到介质末尾（ext4，首次启动自动扩容）。
           RELBODY
