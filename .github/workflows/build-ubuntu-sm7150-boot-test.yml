@@ -130,31 +130,51 @@ jobs:
           gh release download "$BASE_RELEASE" -R "$GITHUB_REPOSITORY" \
             --pattern 'boot-sm7150-davinci-*.img' --dir "$BASE" --clobber
           ls -lh "$BASE"
-          export MTOOLS_SKIP_CHECK=1
           cd "$KERNEL_SRC"
+          # 注意：不能用 mtools 原地改这个 FAT 镜像——它 65536 个 4K sector / -s 1 的 cluster 数刚好低于
+          # FAT32 下限（65525），mtools 会按 FAT16 猜导致 "No directory slots" 写失败。
+          # 改为：挂载底包读出全部文件 → 替换 kernel/dtbs → 用完整 workflow 同参数重新 mkfs.fat 打 256MiB 镜像。
           for panel in visionox samsung; do
             SRC="$BASE/boot-sm7150-davinci-$panel.img"
             DST="$OUT/boot-sm7150-davinci-$panel.img"
+            STG="$RUNNER_TEMP/stage-$panel"
             test -s "$SRC"
-            cp -f "$SRC" "$DST"
-            # 替换 EFI stub 内核（pmos.conf: linux linux.efi）、vmlinuz(Image.gz)、config/System.map
-            mcopy -o -i "$DST" arch/arm64/boot/vmlinuz.efi ::/linux.efi
-            mcopy -o -i "$DST" arch/arm64/boot/Image.gz ::/vmlinuz
-            mcopy -o -i "$DST" .config "::/config-$KVER"
-            mcopy -o -i "$DST" System.map "::/System.map-$KVER"
-            # 替换全部 sm7150-xiaomi*.dtb（含 davinci-visionox / davinci-samsung）
+            rm -rf "$STG"; mkdir -p "$STG"
+            sudo mkdir -p "$RUNNER_TEMP/mnt-base" "$RUNNER_TEMP/mnt-new" "$RUNNER_TEMP/mnt-ver"
+            # 1) 读出底包内容（initramfs / pmos.conf / bootaa64.efi / efi 目录等原样保留）
+            sudo mount -o loop,ro,uid=$(id -u),gid=$(id -g) "$SRC" "$RUNNER_TEMP/mnt-base"
+            cp -a "$RUNNER_TEMP/mnt-base/." "$STG/"
+            sudo umount "$RUNNER_TEMP/mnt-base"
+            # 2) 替换 EFI stub 内核（pmos.conf: linux linux.efi）、vmlinuz(Image.gz)、config/System.map、全部 dtb
+            cp -f arch/arm64/boot/vmlinuz.efi "$STG/linux.efi"
+            cp -f arch/arm64/boot/Image.gz "$STG/vmlinuz"
+            cp -f .config "$STG/config-$KVER"
+            cp -f System.map "$STG/System.map-$KVER"
             for dtb in arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb; do
-              mcopy -o -i "$DST" "$dtb" "::/dtbs/qcom/$(basename "$dtb")"
+              cp -f "$dtb" "$STG/dtbs/qcom/"
             done
-            # 校验：linux.efi/vmlinuz 与新构建完全一致，dtb 一致，pmos.conf 仍指向本 panel 的 dtb
-            mcopy -i "$DST" ::/linux.efi "$RUNNER_TEMP/chk.efi"
-            cmp "$RUNNER_TEMP/chk.efi" arch/arm64/boot/vmlinuz.efi
-            mcopy -i "$DST" ::/vmlinuz "$RUNNER_TEMP/chk.vmlinuz"
-            cmp "$RUNNER_TEMP/chk.vmlinuz" arch/arm64/boot/Image.gz
-            mtype -i "$DST" "::/loader/entries/pmos.conf" | grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8"
-            mtype -i "$DST" "::/loader/entries/pmos.conf" | grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb"
-            mdir -i "$DST" "::/dtbs/qcom"
-            rm -f "$RUNNER_TEMP/chk.efi" "$RUNNER_TEMP/chk.vmlinuz"
+            # pmos.conf 校验（必须仍指向本 panel 的 dtb 且 root UUID 不变）
+            grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8" "$STG/loader/entries/pmos.conf"
+            grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" "$STG/loader/entries/pmos.conf"
+            test -f "$STG/initramfs" && test -f "$STG/efi/boot/bootaa64.efi"
+            # 3) 重新打 256MiB FAT32（与完整 sm7150 workflow 完全相同的 mkfs 参数）
+            rm -f "$DST"
+            dd if=/dev/zero of="$DST" bs=1M count=256 status=none
+            mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$DST" >/dev/null
+            sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$DST" "$RUNNER_TEMP/mnt-new"
+            cp -a "$STG/." "$RUNNER_TEMP/mnt-new/"
+            sync
+            sudo umount "$RUNNER_TEMP/mnt-new"
+            # 4) 重新挂载校验内容
+            sudo mount -o loop,ro,uid=$(id -u),gid=$(id -g) "$DST" "$RUNNER_TEMP/mnt-ver"
+            cmp "$RUNNER_TEMP/mnt-ver/linux.efi" arch/arm64/boot/vmlinuz.efi
+            cmp "$RUNNER_TEMP/mnt-ver/vmlinuz" arch/arm64/boot/Image.gz
+            cmp "$RUNNER_TEMP/mnt-ver/dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
+                "arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-$panel.dtb"
+            grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8" "$RUNNER_TEMP/mnt-ver/loader/entries/pmos.conf"
+            grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" "$RUNNER_TEMP/mnt-ver/loader/entries/pmos.conf"
+            ls -la "$RUNNER_TEMP/mnt-ver" "$RUNNER_TEMP/mnt-ver/dtbs/qcom"
+            sudo umount "$RUNNER_TEMP/mnt-ver"
             ls -lh "$DST"
           done
           echo "===== release assets ====="
