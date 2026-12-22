@@ -334,7 +334,7 @@ jobs:
         id: release_tag
         if: steps.compile.outputs.status == 'success' && !cancelled()
         run: |
-          echo "tag=ubuntu-for_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
+          echo "tag=ubuntu-xiaomi5s_${{ inputs.device_code }}" >> "$GITHUB_OUTPUT"
 
       - name: Clean previous release assets (dedupe)
         env:
