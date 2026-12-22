@@ -252,20 +252,27 @@ enable bootmac-bluetooth.service
 enable bluetooth.service
 PRESET
 
-echo "=========== initramfs ==========="
+echo "=========== initramfs / 看门狗接管 ==========="
 sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf 2>/dev/null || true
-# 关键：qcom_wdt 必须在 initramfs 阶段尽早加载。U-Boot/XBL 交棒前已启用 APSS 看门狗（超时约 5s），
-# 之前该模块是 =m 且不在 initramfs，要等 rootfs udev coldplug 才 modprobe（约 4.6s，插 USB/冷插更慢），
-# 一旦超时硬件直接复位：内核无 oops/panic 日志、黑屏、每次启动只有十几%概率赢下竞态（多次重启才能进）。
-# initramfs-tools 的 load_modules 在挂根前 modprobe，进内核后立刻把看门狗重设为 30s 并由 watchdog core 喂养。
-grep -qx 'qcom_wdt' /etc/initramfs-tools/modules 2>/dev/null || echo 'qcom_wdt' >> /etc/initramfs-tools/modules
+# 根因：XBL/ABL 在交棒前已启用 APSS 看门狗（约 30s）。qcom_wdt 以前是 =m，只能等 udev coldplug
+# modprobe（rootfs 阶段 ~4.6s；或 initramfs 的 scripts/init-top/udev 先全量 trigger+settle 之后才轮到它），
+# 经常已经超过看门狗 deadline → 硬件直接复位（内核无 oops/panic、无 ramoops，只有少数几次启动能赢下竞态）。
+# 现在内核 defconfig 设 CONFIG_QCOM_WDT=y（内建）：驱动在 device_initcall 阶段（内核 ~1s）就 probe，
+# 发现看门狗在跑立即重设 30s 并交给 watchdog core 每 15s 喂狗，完全不依赖 initramfs/udev 时序。
+WDT_BUILTIN=0
+if grep -qE 'qcom[-_]wdt\.ko' "/lib/modules/$KVER/modules.builtin" 2>/dev/null; then
+  WDT_BUILTIN=1
+fi
+echo "qcom_wdt builtin=$WDT_BUILTIN"
+if [ "$WDT_BUILTIN" = "1" ]; then
+  # 内建：不需要（也不应该）列进 initramfs 模块列表，否则 mkinitramfs 找不到 .ko 会告警/失败
+  [ -f /etc/initramfs-tools/modules ] \
+    && sed -i '/^[[:space:]]*qcom_wdt[[:space:]]*$/d' /etc/initramfs-tools/modules || true
+else
+  # 回退路径（=m）：仍走 initramfs load_modules 在挂根前 modprobe
+  grep -qx 'qcom_wdt' /etc/initramfs-tools/modules 2>/dev/null || echo 'qcom_wdt' >> /etc/initramfs-tools/modules
+fi
 update-initramfs -c -k "$KVER"
-lsinitramfs /boot/initrd.img-"$KVER" > /tmp/initrd.list 2>/dev/null || true
-# 注意模块文件名用连字符 qcom-wdt.ko（modprobe 名才是 qcom_wdt）
-grep -qE 'qcom[-_]wdt\.ko' /tmp/initrd.list || { echo "::error::initramfs 缺 qcom-wdt.ko"; exit 1; }
-rm -f /tmp/initrd.list
-# 只在 initrd 里存在 .ko 不够（旧镜像也自带但没加载）：必须确认 conf/modules 里列了 qcom_wdt，
-# initramfs 的 load_modules 才会在挂根前 modprobe 它。
 # 注意：新版 mkinitramfs（0.14x+）产出的是多段拼接 initrd（未压缩 cpio + 压缩 cpio），
 # 直接用 zcat 从文件头解压会失败；必须用 unmkinitramfs 解出全部段。
 rm -rf /tmp/imchk && mkdir -p /tmp/imchk
@@ -274,14 +281,27 @@ if command -v unmkinitramfs >/dev/null 2>&1; then
 else
   zcat /boot/initrd.img-"$KVER" | cpio -id --quiet 2>/dev/null || true
 fi
-CONF_MODULES="$(find /tmp/imchk -path '*/conf/modules' -type f | head -n1)"
-echo "initramfs conf/modules: ${CONF_MODULES:-<missing>}"
-cat "$CONF_MODULES" 2>/dev/null || true
-if ! grep -qE '^[[:space:]]*qcom[-_]wdt([[:space:]]|$)' "$CONF_MODULES" 2>/dev/null; then
-  echo "::error::initramfs conf/modules 未包含 qcom_wdt（看门狗无法在挂根前接管）"; exit 1
+if [ "$WDT_BUILTIN" = "1" ]; then
+  # 内建：确认 initrd 携带的 modules.builtin 里有 qcom-wdt（与构建内核同一次 modules_install，可证内建生效）
+  BI="$(find /tmp/imchk -path '*/modules.builtin' -type f | head -n1)"
+  echo "initramfs modules.builtin: ${BI:-<missing>}"
+  grep -qE 'qcom[-_]wdt\.ko' "$BI" 2>/dev/null \
+    || { echo "::error::initrd modules.builtin 缺 qcom-wdt（CONFIG_QCOM_WDT 应为 y）"; exit 1; }
+  echo "qcom_wdt 已内建：device_initcall 阶段直接接管看门狗，无需 initramfs 加载模块"
+else
+  lsinitramfs /boot/initrd.img-"$KVER" > /tmp/initrd.list 2>/dev/null || true
+  # 注意模块文件名用连字符 qcom-wdt.ko（modprobe 名才是 qcom_wdt）
+  grep -qE 'qcom[-_]wdt\.ko' /tmp/initrd.list || { echo "::error::initramfs 缺 qcom-wdt.ko"; exit 1; }
+  rm -f /tmp/initrd.list
+  # 只在 initrd 里存在 .ko 不够：必须确认 conf/modules 里列了 qcom_wdt，load_modules 才会挂根前 modprobe
+  CONF_MODULES="$(find /tmp/imchk -path '*/conf/modules' -type f | head -n1)"
+  echo "initramfs conf/modules: ${CONF_MODULES:-<missing>}"
+  cat "$CONF_MODULES" 2>/dev/null || true
+  grep -qE '^[[:space:]]*qcom[-_]wdt([[:space:]]|$)' "$CONF_MODULES" 2>/dev/null \
+    || { echo "::error::initramfs conf/modules 未包含 qcom_wdt（看门狗无法在挂根前接管）"; exit 1; }
 fi
 rm -rf /tmp/imchk
-# 兜底：rootfs 也声明 modules-load（initramfs 已加载时 modprobe 为空操作）
+# 兜底：rootfs 也声明 modules-load（内建时 modprobe 为空操作/成功，无害）
 mkdir -p /etc/modules-load.d
 echo qcom_wdt > /etc/modules-load.d/qcom-wdt.conf
 # initramfs 拷进 boot staging 在 runner 侧做（chroot 内无 $MNT/$BOOT_BUILD 变量）

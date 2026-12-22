@@ -141,7 +141,9 @@ jobs:
           set -euxo pipefail
           cd "$KERNEL_SRC"
           # 完全按参考 workflow redmik20_visionox_v6.18.0.yml 配置内核：
-          # 用内核源码自带的 sm7150_defconfig + 参考的 6 项 EFI 配置，其它一律不改
+          # 用内核源码自带的 sm7150_defconfig + 参考的 6 项 EFI 配置；
+          # 唯一额外项：CONFIG_QCOM_WDT=y（内建看门狗驱动，修开机约 4.6s 被 XBL/ABL 看门狗复位重启：
+          # =m 时要等 udev coldplug 才 modprobe，常错过看门狗 deadline；内建后 device_initcall 阶段就接管）
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150_defconfig
           ./scripts/config --set-val CONFIG_EFI y
           ./scripts/config --set-val CONFIG_EFI_STUB y
@@ -149,7 +151,11 @@ jobs:
           ./scripts/config --set-val CONFIG_ARM64_EFI y
           ./scripts/config --set-val CONFIG_EFI_VARS y
           ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
+          ./scripts/config --set-val CONFIG_QCOM_WDT y
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          # 校验内建生效（=m 会退回走 udev/initramfs 竞态路径）
+          grep -qx 'CONFIG_QCOM_WDT=y' .config \
+            || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
           # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image Image.gz modules vmlinuz.efi

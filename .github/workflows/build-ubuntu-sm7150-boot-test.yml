@@ -1,0 +1,237 @@
+name: Build sm7150 test boot images — builtin qcom_wdt (no rootfs)
+
+# 快速测试 workflow：只编内核（不编模块、不建 rootfs），把新的 linux.efi / dtbs / config / System.map
+# 替换进现有 release `ubuntu-sm7150-davinci` 的 boot-sm7150-davinci-<panel>.img（256MiB FAT 分区镜像），
+# 产出 release `sm7150-boot-test` 的两个 boot 镜像。rootfs / U-Boot 继续沿用现有 release。
+#
+# 目的：修 Redmi K20 (sm7150) 开机约 4.6s 被硬件看门狗复位、反复重启：
+#   XBL/ABL 在交棒前就启用了 APSS 看门狗（约 30s）；qcom_wdt 之前是 =m，Linux 要等 udev coldplug
+#   （rootfs 阶段 ~4.6s，或 initramfs 的 init-top/udev 先全量 trigger+settle 后才轮到它）才 modprobe，
+#   经常超过 deadline → 直接硬复位（无 oops/panic/ramoops）。
+#   本构建 CONFIG_QCOM_WDT=y（内建）：驱动在 device_initcall（内核 ~1s）就 probe，看到看门狗在跑
+#   立刻重设 30s 并交给 watchdog core 每 15s 喂狗，不再依赖 initramfs/udev 时序。
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_ref:
+        description: "Linux kernel source ref (pathpass2/linux)"
+        type: choice
+        required: true
+        default: "redmik20_visionox_v6.18.0"
+        options:
+          - "redmik20_visionox_v6.18.0"
+          - "master"
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2（GITHUB_PATH 里）
+  RELEASE_TAG: sm7150-boot-test
+  BASE_RELEASE: ubuntu-sm7150-davinci
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host dependencies
+        run: |
+          set -euxo pipefail
+          sudo mkdir -p /etc/apt/apt.conf.d
+          sudo tee /etc/apt/apt.conf.d/99-retries >/dev/null <<'APT'
+          Acquire::Retries "10";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          APT
+          for i in 1 2 3; do
+            sudo apt-get update -y && break
+            echo "::warning::apt-get update failed, retry $i/3"
+            sleep 10
+          done
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+            gcc-aarch64-linux-gnu device-tree-compiler \
+            mtools dosfstools \
+            wget curl unzip zip git rsync
+          # ARM 官方工具链 14.2（与完整 sm7150 workflow 同款；apt 的 GCC 11 编出的内核在 sm7150 挂死）
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          TC="$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin"
+          echo "$TC" >> "$GITHUB_PATH"
+          "$TC/aarch64-none-linux-gnu-gcc" --version | head -1
+          mcopy --version | head -1
+
+      - name: Resolve refs
+        run: |
+          set -euo pipefail
+          echo "KERNEL_REF=${{ inputs.kernel_ref }}" >> "$GITHUB_ENV"
+          echo "STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+          echo "::notice::kernel_ref=${{ inputs.kernel_ref }}"
+
+      - name: Clone mainline kernel source
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
+          cd kernel
+          echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
+          echo "KVER=$(make kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
+
+      - name: Configure and build kernel (Image / Image.gz / vmlinuz.efi / dtbs, no modules)
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 与完整 sm7150 workflow 完全同一份 defconfig + 6 项 EFI 配置，唯一差异：CONFIG_QCOM_WDT=y
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150_defconfig
+          ./scripts/config --set-val CONFIG_EFI y
+          ./scripts/config --set-val CONFIG_EFI_STUB y
+          ./scripts/config --set-val CONFIG_EFI_GENERIC_STUB_INITRD_CMDLINE_LOADER y
+          ./scripts/config --set-val CONFIG_ARM64_EFI y
+          ./scripts/config --set-val CONFIG_EFI_VARS y
+          ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
+          ./scripts/config --set-val CONFIG_QCOM_WDT y
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          grep -qx 'CONFIG_QCOM_WDT=y' .config \
+            || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
+          grep -qx 'CONFIG_WATCHDOG=y' .config && grep -qx 'CONFIG_WATCHDOG_CORE=y' .config \
+            || { echo "::error::WATCHDOG/WATCHDOG_CORE 未内建"; exit 1; }
+          # 不编 modules（耗 ~35min）：只出启动必需产物
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+            Image Image.gz vmlinuz.efi dtbs
+          KVER=$(cat "$KERNEL_SRC/include/config/kernel.release" | sed -E 's/[+].*$//; s/-dirty$//')
+          echo "KVER=$KVER" >> "$GITHUB_ENV"
+          # 内建证明：qcom_wdt_probe 必须是 vmlinux 内建符号（=m 时 System.map 里没有）
+          grep -qE ' [tT] qcom_wdt_probe$' System.map \
+            || { echo "::error::System.map 里没有内建 qcom_wdt_probe（驱动未编进内核）"; exit 1; }
+          test -s arch/arm64/boot/Image
+          test -s arch/arm64/boot/Image.gz
+          test -s arch/arm64/boot/vmlinuz.efi
+          test -s System.map
+          ls arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb
+          ls -lh arch/arm64/boot/Image arch/arm64/boot/Image.gz arch/arm64/boot/vmlinuz.efi
+          echo "::notice::kernel built: KVER=$KVER (CONFIG_QCOM_WDT=y builtin)"
+
+      - name: Patch existing release boot FAT images with new kernel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          OUT="$GITHUB_WORKSPACE/output"; rm -rf "$OUT"; mkdir -p "$OUT"
+          BASE="$RUNNER_TEMP/base"; mkdir -p "$BASE"
+          # 下载现有 release 的 boot FAT 镜像作为底（保留 initramfs / pmos.conf / bootaa64.efi / 其余 dtb 不变）
+          gh release download "$BASE_RELEASE" -R "$GITHUB_REPOSITORY" \
+            --pattern 'boot-sm7150-davinci-*.img' --dir "$BASE" --clobber
+          ls -lh "$BASE"
+          export MTOOLS_SKIP_CHECK=1
+          cd "$KERNEL_SRC"
+          for panel in visionox samsung; do
+            SRC="$BASE/boot-sm7150-davinci-$panel.img"
+            DST="$OUT/boot-sm7150-davinci-$panel.img"
+            test -s "$SRC"
+            cp -f "$SRC" "$DST"
+            # 替换 EFI stub 内核（pmos.conf: linux linux.efi）、vmlinuz(Image.gz)、config/System.map
+            mcopy -o -i "$DST" arch/arm64/boot/vmlinuz.efi ::/linux.efi
+            mcopy -o -i "$DST" arch/arm64/boot/Image.gz ::/vmlinuz
+            mcopy -o -i "$DST" .config "::/config-$KVER"
+            mcopy -o -i "$DST" System.map "::/System.map-$KVER"
+            # 替换全部 sm7150-xiaomi*.dtb（含 davinci-visionox / davinci-samsung）
+            for dtb in arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb; do
+              mcopy -o -i "$DST" "$dtb" "::/dtbs/qcom/$(basename "$dtb")"
+            done
+            # 校验：linux.efi/vmlinuz 与新构建完全一致，dtb 一致，pmos.conf 仍指向本 panel 的 dtb
+            mcopy -i "$DST" ::/linux.efi "$RUNNER_TEMP/chk.efi"
+            cmp "$RUNNER_TEMP/chk.efi" arch/arm64/boot/vmlinuz.efi
+            mcopy -i "$DST" ::/vmlinuz "$RUNNER_TEMP/chk.vmlinuz"
+            cmp "$RUNNER_TEMP/chk.vmlinuz" arch/arm64/boot/Image.gz
+            mtype -i "$DST" "::/loader/entries/pmos.conf" | grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8"
+            mtype -i "$DST" "::/loader/entries/pmos.conf" | grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb"
+            mdir -i "$DST" "::/dtbs/qcom"
+            rm -f "$RUNNER_TEMP/chk.efi" "$RUNNER_TEMP/chk.vmlinuz"
+            ls -lh "$DST"
+          done
+          echo "===== release assets ====="
+          find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
+
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/${{ env.RELEASE_TAG }}" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
+
+      - name: Ensure release exists (create if deleted) and update body
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
+
+            Redmi K20 (sm7150 / davinci) **看门狗修复测试 boot 镜像**（只有 `boot-sm7150-davinci-visionox.img` / `-samsung.img` 两个 FAT 分区镜像，无 rootfs / 无 U-Boot）。
+
+            用途：修「开机后一直重启」。根因：XBL/ABL 在交棒前就启用了 APSS 硬件看门狗（约 30s），而 Linux 侧 `qcom_wdt` 之前编成模块 `=m`，
+            要等 udev coldplug（rootfs 阶段 ~4.6s；或 initramfs 的 `scripts/init-top/udev` 全量 `trigger + settle` 之后）才 `modprobe`，
+            经常已经超过看门狗 deadline → 硬件直接复位（内核无 oops/panic、无 ramoops、每次只有少数几次能进系统）。
+            本构建把 `CONFIG_QCOM_WDT=y`（内建）：驱动在 `device_initcall` 阶段（内核 ~1s）就 probe，看到看门狗在跑立即重设 30s，
+            并交给 watchdog core 每 15s 喂狗，不再依赖 initramfs/udev 时序。
+
+            | 项目 | 值 |
+            |---|---|
+            | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+            | 关键配置 | `CONFIG_QCOM_WDT=y`（内建=修看门狗竞态）、其余与完整 sm7150 workflow 一致（6 项 EFI 配置） |
+            | boot 底包 | 复用 `ubuntu-sm7150-davinci` release 的 boot 镜像（initramfs / pmos.conf / bootaa64.efi 不变），只替换 linux.efi / vmlinuz / dtb / config / System.map |
+            | 内核模块 | 未重新编译：KVER 仍为 ${{ env.KVER }}，rootfs 现有 `/lib/modules/${{ env.KVER }}` 继续可用（仅 qcom_wdt 变为内建） |
+            | 构建时间 | ${{ env.STAMP }} CST |
+
+            **刷机（只刷 cache 分区一个镜像即可，U-Boot / rootfs / userdata 都不用动）**
+            1. 按屏幕选对应镜像（visionox 屏用 `boot-sm7150-davinci-visionox.img`，samsung 屏用 `-samsung.img`）。
+            2. `fastboot flash cache boot-sm7150-davinci-visionox.img`（cache 分区即 pmOS 的 boot FAT 分区）。
+            3. `fastboot reboot`。
+            4. 验证（串口或 SSH）：
+               - `cat /proc/kallsyms | grep -w qcom_wdt_probe` 有非零地址（内建生效）
+               - `lsmod | grep qcom_wdt` 应为空
+               - 长时间不再自动重启；`journalctl --list-boots` 不再出现 4.5s 左右突然截断的 boot
+            5. 若 boot 过程仍有异常，可接串口抓日志发回。
+          RELBODY
+          if [ -z "$REL_ID" ]; then
+            REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+            test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
+            echo "::notice::created release $REL_ID"
+          else
+            echo "::notice::existing release $REL_ID, updating body"
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+          fi
+
+      - name: Upload release (gh CLI)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          gh release upload "$TAG" "${{ github.workspace }}/output/*" --clobber
+          echo "::notice::assets uploaded to $TAG"
