@@ -247,7 +247,7 @@ jobs:
           ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
           DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
-          cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
+          # Image 只随 Android boot.img 下发（内核树 boot.img 已含），/usr/lib/modules/$KVER 不放 Image
           # dtb 随 Android boot.img 的 resource.img 下发；/usr/lib/modules/$KVER/dtb 不放
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
           mkdir -p "$DM/DEBIAN"
@@ -350,12 +350,13 @@ jobs:
 
             # chroot 内生成的 initrd -> boot.img 的 ramdisk（与主线 workflow 同一份 initrd 逻辑）
             sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
-            # 启动图片（与主线 armbian boot 分区同名，放进 rootfs 的 /boot）
-            sudo cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$MNT/boot/boot.bmp"
-            sudo cp "$GITHUB_WORKSPACE/rk3588/boot-desktop.png" "$MNT/boot/boot-desktop.png"
             INITRD_SZ=$(stat -c%s "$OUT/initrd-${VER}.img")
             [ "$INITRD_SZ" -gt 0 ] && [ "$INITRD_SZ" -lt 41943040 ] \
               || { echo "::error::initrd size invalid: $INITRD_SZ"; exit 1; }
+            # update 布局的 boot 分区是 Android boot.img（Image+ramdisk+resource），rootfs 内不需要 /boot，
+            # 也不挂载 /boot：提取完 initrd 后直接删除 /boot 目录
+            sudo rm -rf "$MNT/boot"
+            [ ! -e "$MNT/boot" ] || { echo "::error::/boot should not remain in update-layout rootfs"; exit 1; }
 
             # 清 staging + 绑定挂载，先卸载再做 e2fsck/缩容（不能在挂载状态下操作）
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" \
@@ -412,6 +413,11 @@ jobs:
           PY
           cp -f boot.img "$OUT/boot.img"
           ls -lh "$OUT/boot.img"
+          # boot.img 已生成，initrd 中间文件不再需要（release 不上传 initrd）
+          rm -f "$OUT"/initrd-*.img
+          # 释放 runner 磁盘：内核源码/构建树与 deb 组装临时目录已不再使用
+          rm -rf "$KERNEL_SRC" "$RUNNER_TEMP/kernel-out" \
+                 "$RUNNER_TEMP/deb-image" "$RUNNER_TEMP/deb-headers" "$RUNNER_TEMP/deb-libc" 2>/dev/null || true
 
       - name: Package update.img (afptool + rkImageMaker) per rootfs version
         run: |
@@ -421,7 +427,10 @@ jobs:
           cp "$GITHUB_WORKSPACE/rk3588/scripts/rkImageMaker" "$GITHUB_WORKSPACE/rk3588/scripts/afptool" "$TOOLS/"
           chmod +x "$TOOLS/rkImageMaker" "$TOOLS/afptool"
           test -s "$UBOOT_SRC/uboot.img"
+          cp -f "$UBOOT_SRC/uboot.img" "$OUT/uboot.img"
           test -s "$OUT/boot.img"
+          # uboot.img 已取出，释放 u-boot/rkbin 构建树空间（后续只读 output 与仓库文件）
+          rm -rf "$UBOOT_SRC" "$(dirname "$UBOOT_SRC")" 2>/dev/null || true
           case "${{ inputs.rootfs_versions }}" in
             24.04+26.04) VERS="24.04 26.04" ;;
             24.04) VERS="24.04" ;;
@@ -431,7 +440,7 @@ jobs:
             PACK="$RUNNER_TEMP/pack-${VER}"; rm -rf "$PACK"; mkdir -p "$PACK"
             cp "$GITHUB_WORKSPACE/rk3588/parameter.txt" "$GITHUB_WORKSPACE/rk3588/package-file" "$PACK/"
             cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$PACK/MiniLoaderAll.bin"
-            cp "$UBOOT_SRC/uboot.img" "$PACK/uboot.img"
+            cp "$OUT/uboot.img" "$PACK/uboot.img"
             cp "$OUT/boot.img" "$PACK/boot.img"
             cp "$OUT/rootfs-${VER}.img" "$PACK/rootfs.img"
             AAP="$RUNNER_TEMP/update-${VER}.img"
@@ -449,7 +458,7 @@ jobs:
             ZIP="$OUT_IMG.zip"
             rm -f "$ZIP" "$ZIP".part*
             ( cd "$OUT" && zip -9 -q "$(basename "$ZIP")" "$(basename "$OUT_IMG")" )
-            rm -f "$OUT_IMG" "$AAP" "$OUT/rootfs-${VER}.img"
+            rm -f "$OUT_IMG" "$AAP"
             rm -rf "$PACK"
             ZIP_BYTES=$(stat -c%s "$ZIP")
             if [ "$ZIP_BYTES" -gt $((2000*1024*1024)) ]; then
@@ -465,46 +474,30 @@ jobs:
         run: |
           set -euxo pipefail
           OUT="$GITHUB_WORKSPACE/output"
-          # 内核 deb（同主线 workflow，随 release 上传）
+          # 内核 deb（3 个：image / headers / libc-dev）
           cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           test -n "$(ls "$OUT"/linux-image-*.deb 2>/dev/null)"
-          # 单独提供 boot.img / uboot.img / loader / parameter / package-file，便于只刷部分分区
-          cp "$KERNEL_SRC/boot.img" "$OUT/rk3588-evb4-lpddr4-v10-boot-${KVER}.img"
-          cp "$UBOOT_SRC/uboot.img" "$OUT/uboot.img"
-          cp "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
-          cp "$GITHUB_WORKSPACE/rk3588/parameter.txt" "$OUT/parameter.txt"
-          cp "$GITHUB_WORKSPACE/rk3588/package-file" "$OUT/package-file"
-          cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$OUT/boot.bmp"
-          cp "$GITHUB_WORKSPACE/rk3588/boot-desktop.png" "$OUT/boot-desktop.png"
-          cat > "$OUT/README.txt" <<EOF
-          Ubuntu Server (24.04 + 26.04) update.img — RK3588 EVB4-LP4-V10
-          内核: pathpass2/linux $KERNEL_REF ($KVER)，defconfig 来自本仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
-          initrd/modules/deb: 与本仓库主线 workflow 相同方式生成
-          U-Boot: rockchip-linux/u-boot $UBOOT_REF（官方 U-Boot，FIT uboot.img 含 BL31/OP-TEE）
-          rootfs UUID: $ROOT_UUID
-          构建时间: $STAMP CST
-
-          === 分区布局（parameter.txt, TYPE: GPT）===
-            loader   : MiniLoaderAll.bin（已内置于 update.img 头部）
-            uboot    : 8MiB 起 4MiB（uboot.img FIT）
-            boot     : 12MiB 起 64MiB（Android boot.img: Image + initrd ramdisk + resource(dtb + logo.bmp 启动图)）
-            rootfs   : 76MiB 起至介质末尾（ext4，首次启动 grow-rootfs 自动 growpart + resize2fs 扩容）
-
-          === 解压（单个 zip；仅当资产名带 .part* 后缀时才分卷）===
-            unzip RK3588-ubuntu24.04-update.img.zip        # 得到 RK3588-ubuntu24.04-update.img，或 26.04
-            # 分卷时：cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip
-
-          === 刷机（update.img 整包升级）===
-            Windows: RKDevTool -> 升级固件 -> 选择 update.img -> 升级
-            Linux  : upgrade_tool UF RK3588-ubuntu24.04-update.img
-            （MiniLoaderAll.bin 已内置在 update.img 头部，也单独提供）
-
-          内核 cmdline（来自 dts chosen bootargs）:
-            root=/dev/mmcblk0p3 rootfstype=ext4 rw rootwait console=ttyS2,1500000 net.ifnames=0
-          默认用户: $USER_NAME  密码: ROOTFS_PASSWORD secret（未设置则 1234）
-          网络: netplan (renderer=NetworkManager)；WiFi/蓝牙固件已内置
-          本目录同时提供 rkImageMaker / afptool / parameter.txt / package-file，可手动重新打包
-          EOF
+          test -n "$(ls "$OUT"/linux-headers-*.deb 2>/dev/null)"
+          test -n "$(ls "$OUT"/linux-libc-dev-*.deb 2>/dev/null)"
+          cp -f "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
+          test -s "$OUT/boot.img"
+          test -s "$OUT/uboot.img"
+          # 清理不随 release 上传的中间/重复文件：initrd、启动图、重命名 boot.img、parameter/package/README
+          rm -f "$OUT"/initrd-*.img "$OUT"/boot.bmp "$OUT"/boot-desktop.png \
+                "$OUT"/rk3588-evb4-lpddr4-v10-boot-*.img \
+                "$OUT"/parameter.txt "$OUT"/package-file "$OUT"/README.txt
+          # 最终 release 资产：3 deb + 2 update.img.zip + boot.img + uboot.img + 2 rootfs.img + MiniLoaderAll.bin
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+          esac
+          for VER in $VERS; do
+            test -s "$OUT/rootfs-${VER}.img" || { echo "::error::missing rootfs-${VER}.img"; exit 1; }
+            ls "$OUT/RK3588-ubuntu${VER}-update.img.zip" >/dev/null 2>&1 \
+              || ls "$OUT/RK3588-ubuntu${VER}-update.img.zip.part"* >/dev/null 2>&1 \
+              || { echo "::error::missing update.img zip for $VER"; exit 1; }
+          done
           echo "===== final release assets ====="
           find "$OUT" -maxdepth 1 -type f -printf '%f  %s bytes\n' | sort
 
@@ -550,11 +543,11 @@ jobs:
             **资产**
             - `RK3588-ubuntu24.04-update.img.zip`：Ubuntu 24.04 (noble) update.img（单个压缩包，解压即得 `.img`）
             - `RK3588-ubuntu26.04-update.img.zip`：Ubuntu 26.04 (resolute) update.img（单个压缩包，解压即得 `.img`）
-            - `rk3588-evb4-lpddr4-v10-boot-${{ env.KVER }}.img`：Android boot.img（Image + repo initrd ramdisk + resource dtb）
+            - `rootfs-24.04.img` / `rootfs-26.04.img`：两版 ext4 rootfs（UUID `${{ env.ROOT_UUID }}`，可单独 dd 到 rootfs 分区）
+            - `boot.img`：Android boot.img（Image + initrd ramdisk + resource(dtb + logo.bmp)）
             - `uboot.img`：Rockchip 官方 U-Boot FIT（含 BL31 + OP-TEE）
-            - `MiniLoaderAll.bin` / `parameter.txt` / `package-file`：瑞芯微刷机 loader 与分区配置
+            - `MiniLoaderAll.bin`：瑞芯微刷机 loader
             - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包
-            - `README.txt`：分区布局与刷机说明
 
             **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip RK3588-ubuntu24.04-update.img.zip`；分卷则先 `cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip`
 

@@ -76,6 +76,8 @@ ls -l /usr/src/ 2>/dev/null || true
 
 echo "=========== 内核模块 / 固件 ==========="
 cp -a /tmp/modules/lib/modules/. /lib/modules/
+# 拷贝来自 runner（uid 1001），统一改回 root:root，避免 /lib/modules 下出现 1001 属主
+chown -R root:root /lib/modules
 # build 软链修正：确保指向 headers 路径而非构建机路径（双保险，源头已改一次）
 rm -rf "/lib/modules/$KVER/build"
 ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
@@ -84,6 +86,7 @@ ln -s "/usr/src/linux-headers-$KVER" "/lib/modules/$KVER/build"
 # arm/mali/arch10.8/mali_csffw.bin 等；缺失直接失败，不再下载任何固件包。
 test -d /tmp/firmware || { echo "::error::/tmp/firmware missing (repo firmware not staged)"; exit 1; }
 cp -a /tmp/firmware/. /lib/firmware/
+chown -R root:root /lib/firmware
 
 echo "=========== /sbin/init 软链（缺失会导致内核 panic 黑屏）==========="
 mkdir -p /usr/sbin
