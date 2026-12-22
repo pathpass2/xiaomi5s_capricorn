@@ -179,9 +179,7 @@ network:
   ethernets:
     wired:
       match:
-        name:
-          - "eth*"
-          - "en*"
+        name: "e*"
       dhcp4: true
       dhcp6: true
 NP

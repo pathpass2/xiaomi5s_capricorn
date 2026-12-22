@@ -587,7 +587,7 @@ jobs:
             KEY=$(echo "$VER" | tr '.' '_')
             eval USED_KIB=\$ROOTFS_KIB_${KEY}
             [ -n "$USED_KIB" ] && [ "$USED_KIB" -gt 0 ] || { echo "::error::missing rootfs size for $VER"; exit 1; }
-            ROOT_MIB=$(( USED_KIB / 1024 + 2048 ))
+            ROOT_MIB=$(( USED_KIB / 1024 + 1024 ))
             DISK_MIB=$(( 16 + BOOT_MIB + ROOT_MIB ))
             ROOTFS_END=$(( BOOT_START_SEC + BOOT_MIB * 2048 - 1 ))   # boot 分区末扇区
 
@@ -658,11 +658,19 @@ jobs:
             sudo umount /tmp/fullp2
             sudo losetup -d "$LOOPDEV"
 
-            # 分卷（GitHub Release 单文件 2GiB 上限）
-            rm -f "$FULL".part*
-            split -b 1900M -d -a 2 "$FULL" "$FULL.part"
+            # 单个压缩包（与 mi5s 的 zip 风格一致）；仅当压缩后仍超过 GitHub 单文件 2GiB 上限时才分卷
+            rm -f "$FULL.zip" "$FULL".zip.part* "$FULL.part"*
+            ( cd "$OUT" && zip -9 -q "$(basename "$FULL").zip" "$(basename "$FULL")" )
             rm -f "$FULL"
-            echo "::notice::full image $VER (${DISK_MIB}MiB) -> $(ls "$FULL".part* | xargs -n1 basename | tr '\n' ' ')"
+            ZIP_FILE="$FULL.zip"
+            ZIP_BYTES=$(stat -c%s "$ZIP_FILE")
+            if [ "$ZIP_BYTES" -gt $((2000*1024*1024)) ]; then
+              split -b 1900M -d -a 2 "$ZIP_FILE" "$ZIP_FILE.part"
+              rm -f "$ZIP_FILE"
+              echo "::notice::full image $VER (${DISK_MIB}MiB) compressed ${ZIP_BYTES}B -> $(ls "$ZIP_FILE".part* | xargs -n1 basename | tr '\n' ' ')"
+            else
+              echo "::notice::full image $VER (${DISK_MIB}MiB) -> $(basename "$ZIP_FILE") ($((ZIP_BYTES/1024/1024))MiB)"
+            fi
           done
 
       - name: Verify and package release assets
@@ -699,9 +707,9 @@ jobs:
             分区 1   : BOOT   ext4 256MiB（Image + uInitrd + dtb + boot.scr/armbianEnv.txt）
             分区 2   : ROOTFS ext4（Ubuntu Server + 内核模块 + 固件；首次启动自动扩容到介质最大）
 
-          === 合并分卷 ===
-            cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img
-            cat 3588-ubuntu26.04.img.part* > 3588-ubuntu26.04.img
+          === 解压镜像（单文件 .img.zip 直接解压；仅当超 2GiB 才有 .zip.part* 分卷）===
+            unzip 3588-ubuntu24.04.img.zip             # 得到 3588-ubuntu24.04.img，或 26.04
+            # 若为分卷：cat 3588-ubuntu24.04.img.zip.part* > 3588-ubuntu24.04.img.zip && unzip 3588-ubuntu24.04.img.zip
 
           === 整盘刷机（二选一）===
             Linux:
@@ -760,19 +768,19 @@ jobs:
             | 构建时间 | ${{ env.STAMP }} CST |
 
             **资产**
-            - `3588-ubuntu24.04.img.part*`：Ubuntu 24.04 (noble) 完整镜像分卷
-            - `3588-ubuntu26.04.img.part*`：Ubuntu 26.04 (resolute) 完整镜像分卷
+            - `3588-ubuntu24.04.img.zip`：Ubuntu 24.04 (noble) 完整镜像（单个压缩包，解压即得 `.img`）
+            - `3588-ubuntu26.04.img.zip`：Ubuntu 26.04 (resolute) 完整镜像（单个压缩包，解压即得 `.img`）
             - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包（dpkg -i 手动安装/更新，headers 供编译第三方模块）
             - `rk3588-evb4-lpddr4-v10-boot-${{ env.KVER }}.img`：参考 `rk3588-evb4-lpddr4-v10.yml` 的 Rockchip boot.img
             - `armbian_boot-${{ env.KVER }}.tar.gz`：参考 workflow 的 armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
             - `README.txt`：合并与整盘刷机说明
 
-            **合并分卷**（GitHub 单文件 2GiB 限制）：`cat 3588-ubuntu24.04.img.part* > 3588-ubuntu24.04.img`
+            **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip 3588-ubuntu24.04.img.zip`；分卷则先 `cat 3588-ubuntu24.04.img.zip.part* > 3588-ubuntu24.04.img.zip && unzip 3588-ubuntu24.04.img.zip`
 
             **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
 
-            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 2GiB 余量，首次启动自动扩容）。
+            GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，Image/uInitrd/dtb/boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
           RELBODY
           if [ -z "$REL_ID" ]; then
             REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
