@@ -406,7 +406,7 @@ jobs:
           set -euxo pipefail
           OUT="$GITHUB_WORKSPACE/output"
           TOOLS="$RUNNER_TEMP/rkpack"; rm -rf "$TOOLS"; mkdir -p "$TOOLS"
-          cp "$GITHUB_WORKSPACE/rk3588/rkImageMaker" "$GITHUB_WORKSPACE/rk3588/afptool" "$TOOLS/"
+          cp "$GITHUB_WORKSPACE/rk3588/scripts/rkImageMaker" "$GITHUB_WORKSPACE/rk3588/scripts/afptool" "$TOOLS/"
           chmod +x "$TOOLS/rkImageMaker" "$TOOLS/afptool"
           test -s "$UBOOT_SRC/uboot.img"
           test -s "$OUT/boot.img"
