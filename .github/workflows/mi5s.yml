@@ -148,11 +148,16 @@ jobs:
           
           if [ "${{ inputs.use_clang }}" == "true" ]; then
             make ${{ inputs.device_code }}_defconfig ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- CC=clang-19 LD=ld.lld-19 AR=llvm-ar AS=llvm-as NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf STRIP=llvm-strip LLVM=1 LLVM_IAS=1
-            make bindeb-pkg KDEB_OPTIONS="-d" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- CC=clang-19 LD=ld.lld-19 AR=llvm-ar AS=llvm-as NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf STRIP=llvm-strip LLVM=1 LLVM_IAS=1 KCFLAGS="-mcpu=kryo" -j$(nproc)
+            # deb 版本号用纯净版本（6.19.5 / 6.19.5-1），不带 setlocalversion 的 -g<hash> 后缀
+            KV_PURE=$(make -s kernelversion ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- CC=clang-19 LLVM=1 LLVM_IAS=1)
+            echo "KDEB_PKGVERSION=$KV_PURE"
+            make bindeb-pkg KDEB_OPTIONS="-d" KDEB_PKGVERSION="$KV_PURE" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- CC=clang-19 LD=ld.lld-19 AR=llvm-ar AS=llvm-as NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf STRIP=llvm-strip LLVM=1 LLVM_IAS=1 KCFLAGS="-mcpu=kryo" -j$(nproc)
             make modules_install INSTALL_MOD_PATH=/tmp/modules_tmp ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- CC=clang-19 LD=ld.lld-19 AR=llvm-ar AS=llvm-as NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf STRIP=llvm-strip LLVM=1 LLVM_IAS=1 KCFLAGS="-mcpu=kryo" -j$(nproc)
           else
             make ${{ inputs.device_code }}_defconfig
-            make bindeb-pkg KDEB_OPTIONS="-d" -j$(nproc)
+            KV_PURE=$(make -s kernelversion ARCH=arm64)
+            echo "KDEB_PKGVERSION=$KV_PURE"
+            make bindeb-pkg KDEB_OPTIONS="-d" KDEB_PKGVERSION="$KV_PURE" -j$(nproc)
             make modules_install INSTALL_MOD_PATH=/tmp/modules_tmp -j$(nproc)
           fi
           

@@ -188,9 +188,9 @@ jobs:
           ( cd "$RUNNER_TEMP/kernel-out/modules/lib/modules" && tar -zcf "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" "$KVER" )
           ls -lh "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
-          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/qcom"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
-          cp arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb "$DM/usr/lib/modules/$KVER/dtb/qcom/" 2>/dev/null || true
+          # dtb 只放 boot 分区的 /boot/dtbs/qcom；/usr/lib/modules/$KVER/dtb 不再重复放
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"

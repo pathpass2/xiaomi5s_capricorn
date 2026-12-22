@@ -172,7 +172,7 @@ jobs:
           # 官方 make.sh 期望 ../rkbin 与 ../prebuilts/gcc/... 布局：
           # rkbin 已克隆到同级；prebuilts 目录建出并软链 apt 的 aarch64-linux-gnu- 工具链
           # （make.sh 内部前缀是 aarch64-none-linux-gnu-，软链名对齐即可）
-          UBIN="$(dirname "$UBOOT_SRC")/prebuilts/gcc/linux-x86/aarch64/gcc-arm-10.3-2021.07_x86_64_aarch64-none-linux-gnu/bin"
+          UBIN="$(dirname "$UBOOT_SRC")/prebuilts/gcc/linux-x86/aarch64/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu/bin"
           mkdir -p "$UBIN"
           for t in gcc g++ cpp ld as ar nm objcopy objdump strip addr2line readelf ranlib; do
             if [ -x "/usr/bin/aarch64-linux-gnu-$t" ]; then
@@ -239,9 +239,9 @@ jobs:
           rm -rf "$MDIR/build"
           ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
-          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
-          cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true
+          # dtb 随 Android boot.img 的 resource.img 下发；/usr/lib/modules/$KVER/dtb 不放
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"

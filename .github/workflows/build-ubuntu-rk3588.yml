@@ -267,9 +267,9 @@ jobs:
           rm -rf "$MDIR/build"
           ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
           mkdir -p "$RUNNER_TEMP/kernel-debs"
-          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER/dtb/rockchip"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
           cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
-          cp arch/arm64/boot/dts/rockchip/rk3588*.dtb "$DM/usr/lib/modules/$KVER/dtb/rockchip/" 2>/dev/null || true
+          # dtb 只放 /boot/dtb（boot 分区）；/usr/lib/modules/$KVER/dtb 不再重复放
           cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
           mkdir -p "$DM/DEBIAN"
           printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
