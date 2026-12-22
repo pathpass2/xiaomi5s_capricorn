@@ -32,6 +32,14 @@ on:
         options:
           - "yes"
           - "no"
+      build_modules:
+        description: "Compile kernel modules + build debs (~60min extra). no = skip and reuse update release debs (same KVER/defconfig)"
+        type: choice
+        required: true
+        default: "no"
+        options:
+          - "no"
+          - "yes"
 
 permissions:
   contents: write
@@ -201,12 +209,20 @@ jobs:
           test -s "$GITHUB_WORKSPACE/rk3588/boot.bmp"
           cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$KERNEL_SRC/logo.bmp"
           # 参考 pathpass2/linux rk3588-evb4-lpddr4-v10.yml：
-          # make rk3588-evb4-lpddr4-v10.img -> rockchip dtb + Image.lz4 + modules + mkimg
-          # （mkimg 未发现 ramdisk.img 时生成无 ramdisk 的 boot.img；rootfs 靠 dts chosen
+          # make rk3588-evb4-lpddr4-v10.img -> rockchip dtb + Image.lz4 + mkimg
+          # （%.img 规则默认还会 make modules，耗时 ~60min；本次只改 dts，不影响模块 ABI，
+          #   build_modules=no 时传 MAKE_MODULES=n 跳过编译，复用 update release 同 KVER deb；
+          #   mkimg 未发现 ramdisk.img 时生成无 ramdisk 的 boot.img；rootfs 靠 dts chosen
           #   bootargs root=/dev/mmcblk0p3 直接挂载，mmc/ext4 均内建，不依赖 initrd）
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
-            rk3588-evb4-lpddr4-v10.img
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" modules
+          if [ "${{ inputs.build_modules }}" = "yes" ]; then
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+              rk3588-evb4-lpddr4-v10.img
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" modules
+          else
+            echo "::notice::build_modules=no：跳过模块编译（MAKE_MODULES=n），复用 update release 同 KVER deb"
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+              MAKE_MODULES=n rk3588-evb4-lpddr4-v10.img
+          fi
           test -s boot.img && test -s resource.img && test -s arch/arm64/boot/Image
           DTB="arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dtb"
           test -s "$DTB"
@@ -225,50 +241,56 @@ jobs:
             [ "$NCLK" = "$NRATE" ] || { echo "::error::assigned-clocks($NCLK 个) 与 rates($NRATE 个) 数量不一致"; exit 1; }
             echo "dtb ok: cru assigned-clocks=$NCLK 个（含 PLL_CPLL=1500MHz），rates=$NRATE 个，一一对应"
           fi
-          mkdir -p "$RUNNER_TEMP/kernel-out/modules"
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
-            modules_install INSTALL_MOD_STRIP=1 \
-            INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
           KVER=$(cat "$KERNEL_SRC/include/config/kernel.release" | sed -E 's/[+].*$//; s/-dirty$//')
           echo "KVER=$KVER" >> "$GITHUB_ENV"
-          MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
-          MODNAME=$(basename "$MODDIR")
-          if [ "$MODNAME" != "$KVER" ]; then
-            mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          if [ "${{ inputs.build_modules }}" = "yes" ]; then
+            mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+              modules_install INSTALL_MOD_STRIP=1 \
+              INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+            MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
+            MODNAME=$(basename "$MODDIR")
+            if [ "$MODNAME" != "$KVER" ]; then
+              mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+            fi
+            MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+            rm -rf "$MDIR/build"
+            ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
+            mkdir -p "$RUNNER_TEMP/kernel-debs"
+            DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
+            cp -a "$MDIR/." "$DM/usr/lib/modules/$KVER/"
+            mkdir -p "$DM/DEBIAN"
+            printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
+            dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
+            DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
+            cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
+            cp -a "$KERNEL_SRC/Makefile" "$HD/"
+            cp -a "$KERNEL_SRC/scripts" "$HD/"
+            mkdir -p "$HD/arch/arm64"
+            cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
+            cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
+            cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
+            cp -a "$KERNEL_SRC/include" "$HD/"
+            cp -a "$KERNEL_SRC/.config" "$HD/"
+            mkdir -p "$DH/DEBIAN"
+            printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
+            dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
+            HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr"
+            make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
+              INSTALL_HDR_PATH="$HL2/usr"
+            test -s "$HL2/usr/include/linux/falloc.h" || { echo "::error::linux-libc-dev 缺 usr/include/linux/falloc.h"; exit 1; }
+            mkdir -p "$HL2/DEBIAN"
+            printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
+            dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
+            ls -lh "$RUNNER_TEMP/kernel-debs"
+          else
+            echo "::notice::build_modules=no：跳过 modules_install 与 deb 打包，KVER=$KVER（deb 将在打包步骤复用 update release 同版本）"
           fi
-          MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
-          rm -rf "$MDIR/build"
-          ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
-          mkdir -p "$RUNNER_TEMP/kernel-debs"
-          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
-          cp -a "$MDIR/." "$DM/usr/lib/modules/$KVER/"
-          mkdir -p "$DM/DEBIAN"
-          printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
-          dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
-          DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
-          cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
-          cp -a "$KERNEL_SRC/Makefile" "$HD/"
-          cp -a "$KERNEL_SRC/scripts" "$HD/"
-          mkdir -p "$HD/arch/arm64"
-          cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
-          cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
-          cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
-          cp -a "$KERNEL_SRC/include" "$HD/"
-          cp -a "$KERNEL_SRC/.config" "$HD/"
-          mkdir -p "$DH/DEBIAN"
-          printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
-          dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
-          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr"
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
-            INSTALL_HDR_PATH="$HL2/usr"
-          test -s "$HL2/usr/include/linux/falloc.h" || { echo "::error::linux-libc-dev 缺 usr/include/linux/falloc.h"; exit 1; }
-          mkdir -p "$HL2/DEBIAN"
-          printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
-          dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
-          ls -lh "$RUNNER_TEMP/kernel-debs"
           ls -lh arch/arm64/boot/Image "$DTB" boot.img resource.img
 
       - name: Package boot.img / uboot.img / debs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euxo pipefail
           OUT="$GITHUB_WORKSPACE/output"; rm -rf "$OUT"; mkdir -p "$OUT"
@@ -290,11 +312,31 @@ jobs:
           PY
           cp -f boot.img resource.img "$OUT/"
           cp -f "$UBOOT_SRC/uboot.img" "$OUT/uboot.img"
-          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
           cp -f "$GITHUB_WORKSPACE/rk3588/MiniLoaderAll.bin" "$OUT/MiniLoaderAll.bin"
+          if [ "${{ inputs.build_modules }}" = "yes" ]; then
+            cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+            test -n "$(ls "$OUT"/linux-image-*.deb)" && test -n "$(ls "$OUT"/linux-headers-*.deb)" \
+              && test -n "$(ls "$OUT"/linux-libc-dev-*.deb)"
+          else
+            # 复用 update release 里同 KVER 的 deb（同一份内核源码/defconfig/工具链，模块 ABI 与 update rootfs
+            # 自带的 /lib/modules/$KVER 一致；找不到对应版本就只告警，不影响 boot/uboot 资产）
+            mkdir -p "$RUNNER_TEMP/kernel-debs"
+            DEB_OK=1
+            for pkg in linux-image linux-headers linux-libc-dev; do
+              gh release download ubuntu-rk3588-evb4-update \
+                --pattern "${pkg}-${KVER}-arm64.deb" --dir "$RUNNER_TEMP/kernel-debs" --clobber \
+                || { echo "::warning::update release 没有 ${pkg}-${KVER}-arm64.deb，跳过"; DEB_OK=0; }
+            done
+            if [ "$DEB_OK" = "1" ]; then
+              cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+              echo "::notice::已复用 update release 的 deb：$(ls "$OUT"/linux-*.deb | xargs -n1 basename | tr '\n' ' ')"
+            else
+              rm -f "$OUT"/linux-*.deb
+              # 确认没有 deb 时说明 rootfs 现有模块目录即可（KVER 若变化会在 release body 提示）
+              echo "::warning::未能复用全部 deb（KVER=$KVER），本 release 仅含 boot.img/uboot.img/cfg"
+            fi
+          fi
           test -s "$OUT/boot.img" && test -s "$OUT/uboot.img"
-          test -n "$(ls "$OUT"/linux-image-*.deb)" && test -n "$(ls "$OUT"/linux-headers-*.deb)" \
-            && test -n "$(ls "$OUT"/linux-libc-dev-*.deb)"
           # 生成 RKDevTool 配置（仅 Loader / uboot / boot，无 rootfs 行），方便只勾选 boot 或 uboot 单刷
           python3 - "$OUT" <<'PY'
           import os, struct, sys, time
@@ -373,6 +415,7 @@ jobs:
             | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
             | U-Boot 源码 | `rockchip-linux/u-boot` `${{ inputs.uboot_ref }}` |
             | cpll_patch | `${{ inputs.cpll_patch }}`（yes = 已打 `rk3588/patches/0001-rk3588-cpll-1500m.patch`） |
+            | build_modules | `${{ inputs.build_modules }}`（no = 跳过耗时的模块编译，deb 复用 `ubuntu-rk3588-evb4-update` 同 KVER 产物） |
             | 构建时间 | ${{ env.STAMP }} CST |
 
             **资产**
@@ -380,7 +423,7 @@ jobs:
             - `uboot.img`：Rockchip 官方 U-Boot FIT（与 update 版同样的 `make.sh rk3588` 流程；对照/单刷测试用）
             - `MiniLoaderAll.bin`：瑞芯微刷机 loader
             - `rk3588-uboot-boot.cfg`：RKDevTool「下载镜像」配置（仅 Loader / uboot@0x4000 / boot@0x6000 三行，无 rootfs 行）
-            - `linux-image-*.deb` / `linux-headers-*.deb` / `linux-libc-dev-*.deb`：内核 deb（与 update 同一份 defconfig / 工具链，模块 vermagic 一致）
+            - `linux-image-*.deb` / `linux-headers-*.deb` / `linux-libc-dev-*.deb`：内核 deb（`build_modules=no` 时直接复用 update release 同 KVER/同 defconfig/同工具链的产物，模块 ABI 与 update rootfs 自带 `/lib/modules/${{ env.KVER }}` 一致）
 
             **单刷方法（只刷 boot 或只刷 uboot）**
             1. 解压 `boot.img`、`uboot.img`、`MiniLoaderAll.bin`、`rk3588-uboot-boot.cfg` 到 `D:\rk3588\update\`（与之前 update 固件相同的目录；不同目录则 RKDevTool 里右键「路径转换」选该目录）。
