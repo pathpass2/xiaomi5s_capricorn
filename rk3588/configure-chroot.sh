@@ -50,7 +50,7 @@ apt_install_retry \
   bluez bluez-tools bluetooth \
   linux-base kmod initramfs-tools \
   usbutils i2c-tools ethtool net-tools iputils-ping pciutils \
-  systemd-timesyncd zram-tools htop fdisk \
+  systemd-timesyncd htop fdisk \
   lrzsz device-tree-compiler \
   libpam-systemd zip unzip bzip2 busybox ncurses-term \
   libinih1 language-pack-zh-hans apt-transport-https software-properties-common \
@@ -302,6 +302,28 @@ After=sys-kernel-config.mount
 ADBD
 # adbd 包在本段才安装：必须装完再 enable（提前 enable 会报 unit does not exist）
 systemctl enable adbd.service
+
+echo "=========== 关闭 swap（zram / swapfile / fstab swap / swap.target）==========="
+# 两个 3588 镜像（armbian 整盘 + update.img）都不使用 swap：不装 zram-tools，
+# 清理可能存在的 zram/swapfile/fstab swap 行，并 mask swap.target 防开机自动激活
+systemctl disable --now zramswap.service zram-tools.service swap.target 2>/dev/null || true
+systemctl mask zramswap.service zram-tools.service swap.target 2>/dev/null || true
+if dpkg -s zram-tools >/dev/null 2>&1; then
+  apt-get purge -y zram-tools 2>/dev/null || true
+fi
+rm -f /etc/default/zramswap /etc/default/zramswap.ini /swap.img /swapfile
+sed -i -E '/^[^#].*[[:space:]]swap[[:space:]]/d' /etc/fstab 2>/dev/null || true
+cat > /etc/sysctl.d/99-disable-swap.conf <<'SYSCTL'
+vm.swappiness=0
+SYSCTL
+# 断言：fstab 无 swap 行、无 swapfile、swap.target/zramswap 已 mask
+! grep -qE '^[^#].*[[:space:]]swap[[:space:]]' /etc/fstab \
+  || { echo "::error::/etc/fstab still has swap entry"; exit 1; }
+[ ! -e /swap.img ] && [ ! -e /swapfile ] \
+  || { echo "::error::swapfile still exists"; exit 1; }
+[ -L /etc/systemd/system/swap.target ] || { echo "::error::swap.target not masked"; exit 1; }
+[ -L /etc/systemd/system/zramswap.service ] || { echo "::error::zramswap.service not masked"; exit 1; }
+echo "swap disabled: zram-tools purged, swap.target/zramswap masked, no swap in fstab"
 
 echo "=========== 断言 ==========="
 for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
