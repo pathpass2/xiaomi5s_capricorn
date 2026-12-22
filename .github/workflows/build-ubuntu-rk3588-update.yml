@@ -266,9 +266,11 @@ jobs:
           mkdir -p "$DH/DEBIAN"
           printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
-          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr/include"
+          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
-            INSTALL_HDR_PATH="$HL2/usr/include"
+            INSTALL_HDR_PATH="$HL2/usr"
+          # headers_install 会把头装到 $INSTALL_HDR_PATH/include，故 INSTALL_HDR_PATH 必须是 $HL2/usr
+          test -s "$HL2/usr/include/linux/falloc.h" || { echo "::error::linux-libc-dev 缺 usr/include/linux/falloc.h"; exit 1; }
           mkdir -p "$HL2/DEBIAN"
           printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
