@@ -180,9 +180,12 @@ jobs:
             fi
           done
           chmod +x "$RKBIN_SRC/tools/"* 2>/dev/null || true
-          # rk3588_defconfig (rockchip) 开启 CONFIG_ROCKCHIP_FIT_IMAGE_PACK：make.sh rk3588 会
-          # 编 SPL/TPL/u-boot 并按 RKTRUST/RK3588TRUST.ini 打 FIT uboot.img（含 BL31 + OP-TEE）
+          # 选中 RK3588：make.sh 的第一个参数是 configs/<board>_defconfig 的 board 名，
+          # rk3588 -> configs/rk3588_defconfig（CONFIG_ROCKCHIP_RK3588=y / TARGET_EVB_RK3588）
           bash ./make.sh rk3588 2>&1 | tee /tmp/uboot-build.log
+          grep -q '^CONFIG_ROCKCHIP_RK3588=y' .config || { echo "::error::u-boot 未选中 RK3588"; exit 1; }
+          grep -q '^CONFIG_TARGET_EVB_RK3588=y' .config || { echo "::error::u-boot target 非 EVB_RK3588"; exit 1; }
+          grep -q 'CONFIG_ROCKCHIP_RK3588' include/generated/autoconf.h || { echo "::error::autoconf 缺 RK3588"; exit 1; }
           test -s uboot.img || { echo "::error::rockchip u-boot 未产出 uboot.img"; exit 1; }
           python3 - <<'PY'
           import struct
