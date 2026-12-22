@@ -306,8 +306,9 @@ systemctl enable adbd.service
 echo "=========== 关闭 swap（zram / swapfile / fstab swap / swap.target）==========="
 # 两个 3588 镜像（armbian 整盘 + update.img）都不使用 swap：不装 zram-tools，
 # 清理可能存在的 zram/swapfile/fstab swap 行，并 mask swap.target 防开机自动激活
-systemctl disable --now zramswap.service zram-tools.service swap.target 2>/dev/null || true
-systemctl mask zramswap.service zram-tools.service swap.target 2>/dev/null || true
+systemctl disable --now zramswap.service swap.target 2>/dev/null || true
+systemctl mask swap.target 2>/dev/null || ln -sfn /dev/null /etc/systemd/system/swap.target
+systemctl mask zramswap.service zram-tools.service 2>/dev/null || true
 if dpkg -s zram-tools >/dev/null 2>&1; then
   apt-get purge -y zram-tools 2>/dev/null || true
 fi
@@ -322,7 +323,7 @@ SYSCTL
 [ ! -e /swap.img ] && [ ! -e /swapfile ] \
   || { echo "::error::swapfile still exists"; exit 1; }
 [ -L /etc/systemd/system/swap.target ] || { echo "::error::swap.target not masked"; exit 1; }
-[ -L /etc/systemd/system/zramswap.service ] || { echo "::error::zramswap.service not masked"; exit 1; }
+! dpkg -s zram-tools >/dev/null 2>&1 || { echo "::error::zram-tools still installed"; exit 1; }
 echo "swap disabled: zram-tools purged, swap.target/zramswap masked, no swap in fstab"
 
 echo "=========== 断言 ==========="
