@@ -562,6 +562,15 @@ jobs:
           cleanup() { set +e; sudo umount /tmp/fullp2 2>/dev/null; sudo umount /tmp/fullp1 2>/dev/null; sudo umount /tmp/rootfs-src 2>/dev/null; sudo losetup -d "$LOOPDEV" 2>/dev/null; sudo rm -rf /tmp/fullp1 /tmp/fullp2 /tmp/rootfs-src; }
           trap cleanup EXIT
 
+          # 释放磁盘：kernel 源码/构建树、u-boot 构建树、deb 组装临时目录在组装阶段都不再需要
+          # （之前 26.04 组装时 rsync 报 No space left on device：runner 磁盘被这些 + 两个 10G 稀疏 rootfs 镜像占满）
+          echo "=== disk before cleanup ==="; df -h / || true
+          mkdir -p "$RUNNER_TEMP/ubootbin"
+          cp -f "$UBOOT_SRC/idbloader.img" "$UBOOT_SRC/u-boot.itb" "$RUNNER_TEMP/ubootbin/"
+          rm -rf "$KERNEL_SRC" "$UBOOT_SRC" "$RUNNER_TEMP/kernel-out" \
+                 "$RUNNER_TEMP/deb-image" "$RUNNER_TEMP/deb-headers" "$RUNNER_TEMP/deb-libc" 2>/dev/null || true
+          echo "=== disk after cleanup ==="; df -h / || true
+
           case "${{ inputs.rootfs_versions }}" in
             24.04+26.04) VERS="24.04 26.04" ;;
             24.04) VERS="24.04" ;;
@@ -605,8 +614,8 @@ jobs:
             parted -s "$FULL" set 1 boot on
 
             # 写入 bootloader（Rockchip 固定偏移；分完区后写，notrunc 保长度）
-            dd if="$UBOOT_SRC/idbloader.img" of="$FULL" bs=512 seek=64   conv=fsync,notrunc status=none
-            dd if="$UBOOT_SRC/u-boot.itb"    of="$FULL" bs=512 seek=16384 conv=fsync,notrunc status=none
+            dd if="$RUNNER_TEMP/ubootbin/idbloader.img" of="$FULL" bs=512 seek=64   conv=fsync,notrunc status=none
+            dd if="$RUNNER_TEMP/ubootbin/u-boot.itb"    of="$FULL" bs=512 seek=16384 conv=fsync,notrunc status=none
 
             # 关联 loop 并格式化
             LOOPDEV=$(sudo losetup -fP --show "$FULL")
@@ -675,6 +684,10 @@ jobs:
             sudo umount /tmp/fullp1
             sudo umount /tmp/fullp2
             sudo losetup -d "$LOOPDEV"
+
+            # 该版 rootfs 镜像已同步完成，立即删除释放 ~2GiB（避免 zip 阶段 / 下一版本组装时 runner 磁盘耗尽）
+            rm -f "$ROOTFS_IMG" "$RUNNER_TEMP/uInitrd-${VER}"
+            echo "=== disk after assembling ${VER} ==="; df -h / || true
 
             # 单个压缩包（与 mi5s 的 zip 风格一致）；仅当压缩后仍超过 GitHub 单文件 2GiB 上限时才分卷
             rm -f "$FULL.zip" "$FULL".zip.part* "$FULL.part"*
