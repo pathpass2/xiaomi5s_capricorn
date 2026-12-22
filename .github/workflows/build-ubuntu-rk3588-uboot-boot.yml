@@ -217,10 +217,13 @@ jobs:
             fdtget -t u "$DTB" /clock-controller@fd7c0000 assigned-clock-rates > /tmp/rates.txt
             tr ' ' '\n' < /tmp/rates.txt | grep -qx 1500000000 \
               || { echo "::error::dtb cru assigned-clock-rates 缺 1500000000"; exit 1; }
-            NCLK=$(fdtget -t u "$DTB" /clock-controller@fd7c0000 assigned-clocks | wc -w)
+            # assigned-clocks 每个时钟 2 个 cell（phandle + clock-id），rates 每个时钟 1 个 cell
+            NCLK_WORDS=$(fdtget -t u "$DTB" /clock-controller@fd7c0000 assigned-clocks | wc -w)
+            NCLK=$(( NCLK_WORDS / 2 ))
             NRATE=$(wc -w < /tmp/rates.txt)
-            [ "$NCLK" = "$NRATE" ] || { echo "::error::assigned-clocks($NCLK) 与 rates($NRATE) 数量不一致"; exit 1; }
-            echo "dtb ok: cru assigned-clocks=$NCLK 个，含 PLL_CPLL=1500MHz"
+            [ $(( NCLK_WORDS % 2 )) = 0 ] || { echo "::error::assigned-clocks cells=$NCLK_WORDS 非偶数"; exit 1; }
+            [ "$NCLK" = "$NRATE" ] || { echo "::error::assigned-clocks($NCLK 个) 与 rates($NRATE 个) 数量不一致"; exit 1; }
+            echo "dtb ok: cru assigned-clocks=$NCLK 个（含 PLL_CPLL=1500MHz），rates=$NRATE 个，一一对应"
           fi
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
