@@ -4,7 +4,7 @@ After=systemd-udevd.service
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/kb-toggle.sh
+ExecStart=/usr/local/bin/kb-toggle
 Restart=on-failure
 RestartSec=2
 User=root

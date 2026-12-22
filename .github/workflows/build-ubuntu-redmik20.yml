@@ -286,6 +286,11 @@ jobs:
           cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
+          # cmdline 追加：net.ifnames=0 关闭 systemd 可预测命名（ath10k 网卡 wld0 -> wlan0）；
+          # rootwait 等根设备就绪，避免 UFS 探测慢时偶发挂载失败重启。
+          sed -i -E '/^options /{/net\.ifnames=0/!s/$/ net.ifnames=0/; /rootwait/!s/$/ rootwait/}' "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q 'net.ifnames=0' "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q 'rootwait' "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
           BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
           rm -rf "$BUILD_S"
@@ -370,6 +375,10 @@ jobs:
 
             # 铺覆盖层（buffyboard 虚拟键盘 + uinput 模块 + 服务文件，非图形界面可触屏输入）
             sudo cp -a "$GITHUB_WORKSPACE/sm7150/overlay/." "$MNT/" 2>/dev/null || true
+            # overlay 来自 runner checkout，owner 是 runner(1001)：systemd 忽略非 root 拥有的 unit
+            # （实测设备上 grow-rootfs/quiet-console 等 .service owner 1001:1001 被当作 masked），必须 chown 回 root
+            sudo chown -R 0:0 "$MNT/etc/default" "$MNT/etc/modules-load.d" "$MNT/etc/systemd/system" \
+              "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src"
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs"
@@ -408,6 +417,18 @@ jobs:
               || { echo "::error::quiet-console.service 未 enable"; exit 1; }
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/console-font.service" \
               || { echo "::error::console-font.service 未 enable"; exit 1; }
+            # 非空校验：0 字节文件也算存在，必须额外拦住（img2simg 抢写曾让收尾文件全成 0 字节）
+            for f in "$MNT/usr/bin/fastfetch" "$MNT/root/.config/fastfetch/ascii/ascii_1.txt" \
+                     "$MNT/usr/local/sbin/grow-rootfs.sh" "$MNT/etc/systemd/system/grow-rootfs.service" \
+                     "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
+                     "$MNT/etc/motd" "$MNT/usr/local/bin/kb-toggle"; do
+              sudo test -s "$f" || { echo "::error::空文件或缺失 $f"; exit 1; }
+            done
+            for f in "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
+                     "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
+                     "$MNT/etc/systemd/system/buffyboard.service"; do
+              sudo test "$(stat -c%u "$f")" = 0 || { echo "::error::$f 非 root 拥有，systemd 会忽略"; exit 1; }
+            done
             # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
             sudo test -f "$MNT/boot/initrd.img-$KVER" \
               || { echo "::error::$VER rootfs 缺 /boot/initrd.img-$KVER"; exit 1; }
@@ -415,7 +436,22 @@ jobs:
             sudo cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD_SAMSUNG/boot/initramfs"
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/wifi-debs" "$MNT/tmp/configure-chroot.sh"
 
-            # 文件系统完整性校验
+            # 必须首先把文件系统完整落盘并卸载，再做 e2fsck / img2simg：
+            # 之前 mounted 状态下直接 e2fsck + img2simg，journal 未提交、尾部写入丢失，
+            # 导致 release 里 fastfetch/ascii/grow-rootfs.service 全是 0 字节、每次启动都 journal recovery。
+            sync
+            sudo umount -R "$MNT" 2>/dev/null || true
+            if mountpoint -q "$MNT"; then
+              sleep 2
+              sudo fuser -km "$MNT" 2>/dev/null || true
+              sudo umount -R "$MNT" 2>/dev/null || true
+              if mountpoint -q "$MNT"; then
+                echo "::error::$MNT 仍处于挂载状态，拒绝打包"
+                exit 1
+              fi
+            fi
+
+            # 文件系统完整性校验（此时已卸载）
             set +e; e2fsck -f -y root.img; rc=$?; set -e
             [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
 
@@ -438,16 +474,6 @@ jobs:
             rm -f "$ROOTFS_RAW"
             ROOTFS_FILE="$(basename "$COMP")"
             echo "::notice::rootfs $VER -> $ROOTFS_FILE"
-
-            sudo umount -R "$MNT" 2>/dev/null || true
-            # chroot 里可能有进程占着挂载点（EBUSY），fuser 强杀；仍不行就 lazy umount（立即解除，
-            # 持有者释放后自动收尾——镜像文件此时已完整写出，不影响后续打包）
-            if mountpoint -q "$MNT"; then
-              sleep 2
-              sudo fuser -km "$MNT" 2>/dev/null || true
-              sudo umount -R "$MNT" 2>/dev/null || true
-              mountpoint -q "$MNT" && sudo umount -l -R "$MNT" 2>/dev/null || true
-            fi
           done
 
           df -h "$MNT" 2>/dev/null || true

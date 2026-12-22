@@ -199,18 +199,32 @@ update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 cat > /usr/local/sbin/usb-gadget.sh <<'UGAD'
 #!/bin/sh
 set -e
-modprobe libcomposite
-mkdir -p /sys/kernel/config/usb_gadget/g1/functions/acm.usb0
-mkdir -p /sys/kernel/config/usb_gadget/g1/configs/c.1/strings/0x409
-echo 0x1d6b > /sys/kernel/config/usb_gadget/g1/idVendor
-echo 0x0104 > /sys/kernel/config/usb_gadget/g1/idProduct
-echo 0x0100 > /sys/kernel/config/usb_gadget/g1/bcdDevice
-echo 0x0200 > /sys/kernel/config/usb_gadget/g1/bcdUSB
-echo "Redmi K20" > /sys/kernel/config/usb_gadget/g1/strings/0x409/manufacturer
-echo "sm7150" > /sys/kernel/config/usb_gadget/g1/strings/0x409/product
-ln -s functions/acm.usb0 /sys/kernel/config/usb_gadget/g1/configs/c.1
-echo 1 > /sys/kernel/config/usb_gadget/g1/configs/c.1/MaxPower
-ls /sys/class/tty/ttyGS0 >/dev/null 2>&1 || sleep 2
+modprobe libcomposite 2>/dev/null || true
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config 2>/dev/null || true
+G=/sys/kernel/config/usb_gadget/g1
+mkdir -p /sys/kernel/config/usb_gadget
+# 之前失败启动可能留下半成品 g1：先解绑再清理（目录必须按 configfs 顺序 rmdir）
+if [ -d "$G" ]; then
+  [ -e "$G/UDC" ] && echo "" > "$G/UDC" 2>/dev/null || true
+  rm -f "$G/configs/c.1/acm.usb0" 2>/dev/null || true
+  rmdir "$G/functions/acm.usb0" "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/strings/0x409" "$G" 2>/dev/null || true
+fi
+mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/acm.usb0"
+echo 0x1d6b > "$G/idVendor"
+echo 0x0104 > "$G/idProduct"
+echo 0x0100 > "$G/bcdDevice"
+echo 0x0200 > "$G/bcdUSB"
+echo "Redmi K20" > "$G/strings/0x409/manufacturer"
+echo "sm7150" > "$G/strings/0x409/product"
+# configfs 内符号链接用相对路径（相对 gadget 根目录）
+( cd "$G" && ln -sfn functions/acm.usb0 configs/c.1/acm.usb0 )
+echo 1 > "$G/configs/c.1/MaxPower"
+UDC=$(ls /sys/class/udc 2>/dev/null | head -n1)
+[ -n "$UDC" ] && echo "$UDC" > "$G/UDC"
+# 等 ttyGS0 /dev 节点出现（最多 5s）
+i=0
+while [ ! -e /dev/ttyGS0 ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+exit 0
 UGAD
 chmod +x /usr/local/sbin/usb-gadget.sh
 cat > /etc/systemd/system/usb-gadget.service <<'UGSVC'
@@ -248,6 +262,18 @@ update-initramfs -c -k "$KVER"
 echo "=========== 收尾配置：扩容 / 虚拟键盘 / fastfetch（提前到断言之前）==========="
 # 这些原本放在脚本最末尾，断言或 initramfs 一步 exit 就被整段跳过，
 # 实测最新 release 能启动但缺 fastfetch/motd/扩容。提前到此处确保一定执行。
+# 注意：Ubuntu 自带 /etc/sysctl.d/10-console-messages.conf 会把 kernel.printk 设回 4 4 1 7，
+# 覆盖命令行 loglevel=3 与 quiet-console.service，必须用 99- 前缀把它改回 3 4 1 7。
+mkdir -p /etc/sysctl.d
+printf 'kernel.printk = 3 4 1 7\n' > /etc/sysctl.d/99-quiet-console.conf
+[ -f /etc/sysctl.d/10-console-messages.conf ] \
+  && sed -i 's/^[[:space:]]*kernel\.printk.*/kernel.printk = 3 4 1 7/' /etc/sysctl.d/10-console-messages.conf || true
+
+# --- 虚拟键盘按键守护：C 版本源码在 overlay /usr/local/src/kb-toggle.c ---
+test -f /usr/local/src/kb-toggle.c || { echo "::error::缺 kb-toggle.c"; exit 1; }
+gcc -O2 -Wall -o /usr/local/bin/kb-toggle /usr/local/src/kb-toggle.c
+chmod 755 /usr/local/bin/kb-toggle
+chmod 755 /usr/bin/buffyboard
 # --- 首次启动扩容：只对根分区 resize2fs，绝不重新分区 ---
 # sm7150 分区表是高通整盘布局，根分区 /dev/sda32 的边界绝对不能动；
 # rootfs 镜像做成 5G，刷入后文件系统仍是 5G，这里只把文件系统撑满分区。
@@ -259,7 +285,7 @@ ROOT_DEV=$(findmnt -n -o SOURCE /)
 [ -n "$ROOT_DEV" ] || exit 0
 case "$ROOT_DEV" in /dev/*) ;; *) exit 0 ;; esac
 # 只扩文件系统；严禁 parted / fdisk / sgdisk，分区表一律不动
-resize2fs "$ROOT_DEV" && touch "$LOCK"
+resize2fs "$ROOT_DEV" >/var/log/grow-rootfs.log 2>&1 && touch "$LOCK"
 exit 0
 GROW
 chmod +x /usr/local/sbin/grow-rootfs.sh
@@ -307,15 +333,26 @@ echo "=========== 断言 ==========="
 for f in /usr/bin/bootmac /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker /usr/bin/hciconfig /usr/bin/lspci /lib/systemd/system/bootmac-bluetooth.service /etc/systemd/system/bluetooth.target.wants/bootmac-bluetooth.service /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
-# 收尾配置断言：缺任一直接失败，杜绝残缺 release（实测曾整段被跳过）
-for f in /usr/bin/fastfetch /etc/motd \
+# 收尾配置断言：必须是「非空且可执行」，只查 -e 曾放过 0 字节文件（img2simg 抢写导致）
+for f in /etc/motd \
          /usr/local/sbin/grow-rootfs.sh /etc/systemd/system/grow-rootfs.service \
          /etc/modules-load.d/uinput.conf \
          /etc/systemd/system/quiet-console.service \
          /etc/systemd/system/console-font.service \
-         /etc/default/console-setup; do
-  [ -e "$f" ] || { echo "::error::收尾配置缺失 $f"; exit 1; }
+         /etc/default/console-setup \
+         /usr/local/src/kb-toggle.c /etc/sysctl.d/99-quiet-console.conf; do
+  [ -s "$f" ] || { echo "::error::收尾配置缺失或为空 $f"; exit 1; }
 done
+for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh; do
+  [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
+done
+[ "$(stat -c%s /usr/bin/fastfetch)" -gt 100000 ] || { echo "::error::fastfetch 大小异常"; exit 1; }
+for home in /root "/home/$USER_NAME"; do
+  [ -s "$home/.config/fastfetch/config.jsonc" ] || { echo "::error::缺 fastfetch config ($home)"; exit 1; }
+  [ -s "$home/.config/fastfetch/ascii/ascii_1.txt" ] || { echo "::error::ascii_1.txt 为空 ($home)"; exit 1; }
+done
+grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 未加 fastfetch"; exit 1; }
+grep -q fastfetch /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
 # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
 for f in /lib/firmware/qcom/sm7150/xiaomi/davinci/adsp.mbn \
          /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin.zst \
