@@ -188,6 +188,15 @@ jobs:
           # 否则 make dtbs 会因缺头文件失败
           git clone --depth 1 --recurse-submodules --shallow-submodules \
             --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
+          # pathpass2/linux 的 scripts/dtc/include-prefixes/* 是实体化的旧拷贝（Windows 下 symlink 被展开成文件），
+          # 不会跟随 include/dt-bindings 更新（例如 rk3588-cru.h 缺 PCLK_DDR_MON_CH*，dtc 报 Lexical error），
+          # 构建前恢复 dt-bindings 为指向真实 include 目录的符号链接（与上游布局一致）。
+          cd "$RUNNER_TEMP/kernel"
+          rm -rf scripts/dtc/include-prefixes/dt-bindings
+          ln -s ../../../include/dt-bindings scripts/dtc/include-prefixes/dt-bindings
+          test -e scripts/dtc/include-prefixes/dt-bindings/clock/rockchip,rk3588-cru.h
+          grep -q 'PCLK_DDR_MON_CH0' scripts/dtc/include-prefixes/dt-bindings/clock/rockchip,rk3588-cru.h \
+            || { echo "::error::dt-bindings 符号链接未生效（仍缺 PCLK_DDR_MON_CH*）"; exit 1; }
           echo "KERNEL_SRC=$RUNNER_TEMP/kernel" >> "$GITHUB_ENV"
           echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
