@@ -167,8 +167,21 @@ jobs:
           # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image Image.gz modules vmlinuz.efi
-          # 与参考 workflow 一致：make dtbs（编全部 dtb）
-          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" dtbs
+          # 只编译 sm7150 小米机型自己的 dtb（7 个 sm7150-xiaomi-*.dtb），
+          # 不做全量 make dtbs：避免上游其它板卡 dts 缺头文件/报错连带构建失败
+          # （例如 7.4-rc 的 eliza.dtsi 引用 qcom,eliza-cambistmclkcc.h 失败）
+          SM7150_DTBS=""
+          for dts in arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dts; do
+            SM7150_DTBS="$SM7150_DTBS qcom/$(basename "${dts%.dts}").dtb"
+          done
+          echo "sm7150 dtb targets:$SM7150_DTBS"
+          echo "$SM7150_DTBS" | grep -q 'qcom/sm7150-xiaomi-davinci-visionox.dtb' \
+            || { echo "::error::未找到 sm7150-xiaomi-*.dts"; exit 1; }
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" $SM7150_DTBS
+          for _dtb in $SM7150_DTBS; do
+            test -s "arch/arm64/boot/dts/$_dtb" || { echo "::error::dtb 未生成: $_dtb"; exit 1; }
+          done
+          ls -l arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
