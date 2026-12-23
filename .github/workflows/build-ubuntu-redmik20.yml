@@ -297,11 +297,13 @@ jobs:
           cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
-          # cmdline 追加：net.ifnames=0 关闭 systemd 可预测命名（ath10k 网卡 wld0 -> wlan0）；
-          # rootwait 等根设备就绪，避免 UFS 探测慢时偶发挂载失败重启。
-          sed -i -E '/^options /{/net\.ifnames=0/!s/$/ net.ifnames=0/; /rootwait/!s/$/ rootwait/}' "$BUILD/boot/loader/entries/pmos.conf"
-          grep -q 'net.ifnames=0' "$BUILD/boot/loader/entries/pmos.conf"
-          grep -q 'rootwait' "$BUILD/boot/loader/entries/pmos.conf"
+          # 与 12-23 实机验证成功的 shell 调试 boot 镜像完全一致：
+          #   console=tty0 console=ttyMSM0,115200n8 console=ttyGS0,115200n8 loglevel=4 ... net.ifnames=0 rootwait
+          # 关键点：ttyGS0 放最后（/dev/console 落在 USB gadget 串口，COM15 才有内核/登录输出；
+          # 原 pmos.conf 把 ttyMSM0 放最后导致 COM15 无控制台）、loglevel=4 保留 WARNING/ERR、
+          # 去掉 splash（fbcon 抢 console）、net.ifnames=0（ath10k -> wlan0）、rootwait 等 UFS 就绪。
+          sed -i -E "s|^options .*|options console=tty0 console=ttyMSM0,115200n8 console=ttyGS0,115200n8 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait|" "$BUILD/boot/loader/entries/pmos.conf"
+          grep -qx "options console=tty0 console=ttyMSM0,115200n8 console=ttyGS0,115200n8 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
           BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
           rm -rf "$BUILD_S"
@@ -513,6 +515,9 @@ jobs:
             sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
             # initrd 行 + initramfs 文件必须存在（参考 workflow 同款）
             sudo grep -q "^initrd" /tmp/bootverify/loader/entries/pmos.conf               || { echo "::error::pmos.conf 缺 initrd 行"; exit 1; }
+            # 断言成功测试版 cmdline（ttyGS0 最后 + loglevel=4 + 无 splash）
+            sudo grep -qx "options console=tty0 console=ttyMSM0,115200n8 console=ttyGS0,115200n8 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" \
+              /tmp/bootverify/loader/entries/pmos.conf || { echo "::error::pmos.conf cmdline 与成功测试版不一致"; exit 1; }
             sudo test -f /tmp/bootverify/initramfs               || { echo "::error::boot 分区缺 initramfs 文件"; exit 1; }
             sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
               /tmp/bootverify/loader/entries/pmos.conf
