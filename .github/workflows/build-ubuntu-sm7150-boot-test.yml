@@ -98,9 +98,14 @@ jobs:
           ./scripts/config --set-val CONFIG_EFI_VARS y
           ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
           ./scripts/config --set-val CONFIG_QCOM_WDT y
+          # 大字号：内建 Terminus 16x32 字体，配合 pmos.conf 的 fbcon=font:TER16x32（1080x2340 下约 67x73 字符，双击 8x16）
+          ./scripts/config --set-val CONFIG_FONTS y
+          ./scripts/config --set-val CONFIG_FONT_TER16x32 y
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           grep -qx 'CONFIG_QCOM_WDT=y' .config \
             || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
+          grep -qx 'CONFIG_FONT_TER16x32=y' .config \
+            || { echo "::error::CONFIG_FONT_TER16x32 未启用（应为 y）"; exit 1; }
           grep -qx 'CONFIG_WATCHDOG=y' .config && grep -qx 'CONFIG_WATCHDOG_CORE=y' .config \
             || { echo "::error::WATCHDOG/WATCHDOG_CORE 未内建"; exit 1; }
           # 不编 modules（耗 ~35min）：只出启动必需产物
@@ -156,6 +161,10 @@ jobs:
             # pmos.conf 校验（必须仍指向本 panel 的 dtb 且 root UUID 不变）
             grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8" "$STG/loader/entries/pmos.conf"
             grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" "$STG/loader/entries/pmos.conf"
+            # 大字号：内核日志从第一行起就用 TER16x32（16x32 像素，约为 8x16 的两倍）
+            sed -i -E '/^options /{/fbcon=font:TER16x32/!s/$/ fbcon=font:TER16x32/}' "$STG/loader/entries/pmos.conf"
+            grep -q 'fbcon=font:TER16x32' "$STG/loader/entries/pmos.conf"
+            cat "$STG/loader/entries/pmos.conf"
             test -f "$STG/initramfs" && test -f "$STG/efi/boot/bootaa64.efi"
             # 3) 重新打 256MiB FAT32（与完整 sm7150 workflow 完全相同的 mkfs 参数）
             rm -f "$DST"
@@ -173,6 +182,7 @@ jobs:
                 "arch/arm64/boot/dts/qcom/sm7150-xiaomi-davinci-$panel.dtb"
             grep -q "root=UUID=3d5a63f7-e85b-4637-af14-a6963f0f48d8" "$RUNNER_TEMP/mnt-ver/loader/entries/pmos.conf"
             grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" "$RUNNER_TEMP/mnt-ver/loader/entries/pmos.conf"
+            grep -q 'fbcon=font:TER16x32' "$RUNNER_TEMP/mnt-ver/loader/entries/pmos.conf"
             ls -la "$RUNNER_TEMP/mnt-ver" "$RUNNER_TEMP/mnt-ver/dtbs/qcom"
             sudo umount "$RUNNER_TEMP/mnt-ver"
             ls -lh "$DST"
