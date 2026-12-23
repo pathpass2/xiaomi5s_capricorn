@@ -68,10 +68,11 @@ jobs:
           APT
           # bindeb-pkg 需要 arm64 的 libssl-dev，先开 multiarch 再 update
           sudo dpkg --add-architecture arm64
+          # runner 在境外，mirrors.ustc.edu.cn 经常连接超时/解析到不可达 IPv6；host 依赖改用官方 archive
           sudo tee /etc/apt/sources.list > /dev/null <<EOF
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-security main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-updates main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-security main restricted universe multiverse
@@ -357,7 +358,9 @@ jobs:
               "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
               | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
             sudo cp "$GITHUB_WORKSPACE/rk3588/configure-chroot.sh" "$MNT/tmp/configure-chroot.sh"
-            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch/ascii"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch/ascii" "$MNT/tmp/consolefonts"
+            # 控制台字体（VGA 16x32 + Braille 盲文点阵，修 HDMI 控制台 fastfetch ASCII 图乱码）
+            sudo cp "$GITHUB_WORKSPACE/rk3588/consolefonts/Lat15-VGA32x16.psf.gz" "$MNT/tmp/consolefonts/"
             sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
             sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
             sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
@@ -385,7 +388,7 @@ jobs:
 
             # 清 staging + 绑定挂载，先卸载再做 e2fsck/缩容（不能在挂载状态下操作）
             sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" \
-              "$MNT/tmp/fastfetch" "$MNT/tmp/configure-chroot.sh" "$MNT/usr/bin/qemu-aarch64-static"
+              "$MNT/tmp/fastfetch" "$MNT/tmp/consolefonts" "$MNT/tmp/configure-chroot.sh" "$MNT/usr/bin/qemu-aarch64-static"
             sudo sync
             sudo umount -R "$MNT" 2>/dev/null || true
             if mountpoint -q "$MNT"; then

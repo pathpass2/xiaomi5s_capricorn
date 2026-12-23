@@ -58,10 +58,64 @@ apt_install_retry \
   cloud-guest-utils \
   build-essential git pkg-config libudev-dev
 
-echo "=========== Docker（同 mi5s：阿里云 docker-ce 源）==========="
+echo "=========== 控制台字体（VGA 16x32 + Braille 盲文点阵）==========="
+# console-setup 自带 Lat15-VGA32x16 没有 Braille (U+2800-28FF) 字形，
+# tty1/HDMI 控制台上 fastfetch 的盲文 ASCII 图会显示为乱码（SSH 正常）。
+# 覆盖同名文件为追加了 256 个 Braille 字形的版本；同时让 console-font.service 在开机时
+# 强制重设字体，避免 udev/DRM 探测顺序导致字体未应用。
+mkdir -p /usr/share/consolefonts
+cp -f /tmp/consolefonts/Lat15-VGA32x16.psf.gz /usr/share/consolefonts/Lat15-VGA32x16.psf.gz
+[ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
+  || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 未铺入（大小异常）"; exit 1; }
+cat > /etc/default/console-setup <<'CONSOLESETUP'
+ACTIVE_CONSOLES="/dev/tty[1-6]"
+CHARMAP="UTF-8"
+CODESET="Lat15"
+FONTFACE="VGA"
+FONTSIZE="16x32"
+VIDEOMODE=
+CONSOLESETUP
+cat > /etc/systemd/system/console-font.service <<'CFSVC'
+[Unit]
+Description=Apply VGA 16x32 console font with Braille glyphs
+After=systemd-vconsole-setup.service console-setup.service
+ConditionPathExists=/etc/default/console-setup
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'command -v setupcon >/dev/null 2>&1 && setupcon --force --font-only || true'
+
+[Install]
+WantedBy=multi-user.target
+CFSVC
+
+echo "=========== 控制台 locale（tty1-6 用 C.UTF-8，避免 nmcli/ifconfig 中文缺字乱码）==========="
+mkdir -p /etc/profile.d
+cat > /etc/profile.d/zz-console-locale.sh <<'CLOC'
+# tty1-6 物理控制台统一用 C.UTF-8：避免 ifconfig/nmcli 等输出中文在
+# VGA 16x32 控制台字体里缺字变成乱码/问号；SSH/pts 会话仍保留
+# /etc/default/locale 里的中文（zh_CN.UTF-8）。
+case "$(tty 2>/dev/null)" in
+  /dev/tty[1-6])
+    export LANG=C.UTF-8
+    export LC_ALL=C.UTF-8
+    ;;
+esac
+CLOC
+chmod 644 /etc/profile.d/zz-console-locale.sh
+
+echo "=========== Docker（同 mi5s：ustc docker-ce 源，失败回退官方源）==========="
 apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
-curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
-echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
+DOCKER_REPO="https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu"
+if ! curl -fsSL --retry 3 --connect-timeout 20 "$DOCKER_REPO/gpg" -o /tmp/docker.gpg; then
+  echo "::warning::ustc docker-ce 源不可达，回退 download.docker.com"
+  DOCKER_REPO="https://download.docker.com/linux/ubuntu"
+  curl -fsSL --retry 5 --connect-timeout 20 "$DOCKER_REPO/gpg" -o /tmp/docker.gpg
+fi
+gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg < /tmp/docker.gpg
+rm -f /tmp/docker.gpg
+echo "deb [arch=arm64] $DOCKER_REPO noble stable" > /etc/apt/sources.list.d/docker.list
 apt_update_retry
 apt_install_retry docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
@@ -208,7 +262,7 @@ WantedBy=multi-user.target
 GSVC
 
 echo "=========== 开机自启 ==========="
-systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service
+systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service console-font.service
 for s in bootmac@bluetooth.service; do
   systemctl enable "$s" 2>/dev/null || true
 done
@@ -269,15 +323,18 @@ else
     || { echo "::error::adbd runtime libs missing"; exit 1; }
   ADBD_DL=/tmp/adbd-debs
   mkdir -p "$ADBD_DL"
-  for u in \
-    "https://mirrors.ustc.edu.cn/ubuntu-ports/pool/universe/a/android-platform-tools/adbd_34.0.5-12build1_arm64.deb" \
-    "https://mirrors.ustc.edu.cn/ubuntu-ports/pool/universe/a/android-platform-tools/android-libbase_34.0.5-12build1_arm64.deb" \
-    "https://mirrors.ustc.edu.cn/ubuntu-ports/pool/universe/a/android-platform-tools/android-liblog_34.0.5-12build1_arm64.deb" \
-    "https://mirrors.ustc.edu.cn/ubuntu-ports/pool/universe/a/android-platform-tools/android-libcutils_34.0.5-12build1_arm64.deb" \
-    "https://mirrors.ustc.edu.cn/ubuntu-ports/pool/universe/a/android-platform-external-boringssl/android-libboringssl_14.0.0+r45-3_arm64.deb"; do
-    f="$ADBD_DL/$(basename "$u")"
-    curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 20 -o "$f" "$u" \
-      || { echo "::error::download failed: $u"; exit 1; }
+  for rel in \
+    "pool/universe/a/android-platform-tools/adbd_34.0.5-12build1_arm64.deb" \
+    "pool/universe/a/android-platform-tools/android-libbase_34.0.5-12build1_arm64.deb" \
+    "pool/universe/a/android-platform-tools/android-liblog_34.0.5-12build1_arm64.deb" \
+    "pool/universe/a/android-platform-tools/android-libcutils_34.0.5-12build1_arm64.deb" \
+    "pool/universe/a/android-platform-external-boringssl/android-libboringssl_14.0.0+r45-3_arm64.deb"; do
+    f="$ADBD_DL/$(basename "$rel")"
+    ok=0
+    for base in "https://mirrors.ustc.edu.cn/ubuntu-ports" "http://ports.ubuntu.com/ubuntu-ports"; do
+      if curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$f" "$base/$rel"; then ok=1; break; fi
+    done
+    [ "$ok" = 1 ] || { echo "::error::download failed: $rel"; exit 1; }
     dpkg-deb -x "$f" /
   done
   rm -rf "$ADBD_DL"
@@ -335,9 +392,17 @@ for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
          /lib/firmware/brcm/brcmfmac43752-pcie.bin \
          /lib/firmware/brcm/brcmfmac43752-pcie.txt \
          /lib/firmware/brcm/brcmfmac43752-pcie.clm_blob \
-         /lib/firmware/arm/mali/arch10.8/mali_csffw.bin; do
+         /lib/firmware/arm/mali/arch10.8/mali_csffw.bin \
+         /etc/default/console-setup \
+         /etc/systemd/system/console-font.service \
+         /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
+         /etc/profile.d/zz-console-locale.sh; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
+[ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
+  || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 异常"; exit 1; }
+test -L /etc/systemd/system/multi-user.target.wants/console-font.service \
+  || { echo "::error::console-font.service 未 enable"; exit 1; }
 # NPU(rocket) 与显示(rockchipdrm) 模块必须保留（之前裁剪段误删过）
 ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko* >/dev/null 2>&1 \
   || { echo "::error::rocket NPU module missing"; exit 1; }
