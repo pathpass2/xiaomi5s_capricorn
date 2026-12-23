@@ -152,18 +152,13 @@ jobs:
           ./scripts/config --set-val CONFIG_EFI_VARS y
           ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
           ./scripts/config --set-val CONFIG_QCOM_WDT y
-          # 大字号：内建 Terminus 16x32 字体，配合 boot cmdline 的 fbcon=font:TER16x32
-          # （scripts/config 默认会大写符号名，FONT_TER16x32 -> FONT_TER16X32 会丢，必须 --keep-case）
-          ./scripts/config --keep-case --enable CONFIG_FONTS
-          ./scripts/config --keep-case --enable CONFIG_FONT_TER16x32
+          # 注意：不要在此加 CONFIG_FONTS/CONFIG_FONT_TER16x32 + fbcon=font:TER16x32（12-23 实测
+          # 该组合下内核黑屏且反复重启，已回退到 185aa6b 基线）；大字号/盲文字体由 rootfs 的
+          # console-font.service（setupcon Lat15-VGA32x16.psf.gz）提供，无需内核内建字体。
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
           # 校验内建生效（=m 会退回走 udev/initramfs 竞态路径）
           grep -qx 'CONFIG_QCOM_WDT=y' .config \
             || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
-          grep -qx 'CONFIG_FONTS=y' .config \
-            || { echo "::error::CONFIG_FONTS 未启用（应为 y）"; exit 1; }
-          grep -qx 'CONFIG_FONT_TER16x32=y' .config \
-            || { echo "::error::CONFIG_FONT_TER16x32 未启用（应为 y）"; exit 1; }
           # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image Image.gz modules vmlinuz.efi
@@ -304,10 +299,9 @@ jobs:
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
           # cmdline 追加：net.ifnames=0 关闭 systemd 可预测命名（ath10k 网卡 wld0 -> wlan0）；
           # rootwait 等根设备就绪，避免 UFS 探测慢时偶发挂载失败重启。
-          sed -i -E '/^options /{/net\.ifnames=0/!s/$/ net.ifnames=0/; /rootwait/!s/$/ rootwait/; /fbcon=font:TER16x32/!s/$/ fbcon=font:TER16x32/}' "$BUILD/boot/loader/entries/pmos.conf"
+          sed -i -E '/^options /{/net\.ifnames=0/!s/$/ net.ifnames=0/; /rootwait/!s/$/ rootwait/}' "$BUILD/boot/loader/entries/pmos.conf"
           grep -q 'net.ifnames=0' "$BUILD/boot/loader/entries/pmos.conf"
           grep -q 'rootwait' "$BUILD/boot/loader/entries/pmos.conf"
-          grep -q 'fbcon=font:TER16x32' "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
           BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
           rm -rf "$BUILD_S"
