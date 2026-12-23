@@ -136,7 +136,9 @@ jobs:
               fi
             done
             grep -q 'PLL_CPLL' arch/arm64/boot/dts/rockchip/rk3588-base.dtsi \
-              || { echo "::error::rk3588-base.dtsi 未包含 PLL_CPLL（补丁未生效）"; exit 1; }
+              || { echo "::error::rk3588-base.dtsi 未包含 PLL_CPLL（0001 补丁未生效）"; exit 1; }
+            grep -q '0x84c' drivers/clk/rockchip/clk-pll.c \
+              || { echo "::error::clk-pll.c 未包含 CPLL source gating（0002 补丁未生效）"; exit 1; }
             git diff --stat
           else
             echo "cpll_patch=no，跳过补丁（对照构建）"
@@ -414,7 +416,7 @@ jobs:
             |---|---|
             | 内核源码 | `pathpass2/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
             | U-Boot 源码 | `rockchip-linux/u-boot` `${{ inputs.uboot_ref }}` |
-            | cpll_patch | `${{ inputs.cpll_patch }}`（yes = 已打 `rk3588/patches/0001-rk3588-cpll-1500m.patch`） |
+            | cpll_patch | `${{ inputs.cpll_patch }}`（yes = 已打 `rk3588/patches/0001-rk3588-cpll-1500m.patch` + `0002-clk-rockchip-fix-cpll-setup.patch`） |
             | build_modules | `${{ inputs.build_modules }}`（no = 跳过耗时的模块编译，deb 复用 `ubuntu-rk3588-evb4-update` 同 KVER 产物） |
             | 构建时间 | ${{ env.STAMP }} CST |
 
