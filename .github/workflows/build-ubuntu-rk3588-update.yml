@@ -64,6 +64,7 @@ jobs:
           Acquire::Retries "10";
           Acquire::http::Timeout "30";
           Acquire::https::Timeout "30";
+          Acquire::ForceIPv4 "true";
           APT
           # bindeb-pkg 需要 arm64 的 libssl-dev，先开 multiarch 再 update
           sudo dpkg --add-architecture arm64
