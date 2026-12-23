@@ -237,7 +237,8 @@ jobs:
           set -euxo pipefail
           cd "$KERNEL_SRC"
           # 与主线 armbian 版 kernel 完全同一份 defconfig：仓库 rk3588/rk3588-evb4-lp4-v10_defconfig
-          # （commit e123b92 起为内核树 stock rk3588_defconfig 原样，未精简；之前精简版已回退）
+          # （与 pathpass2/linux 的精简版 arch/arm64/configs/rk3588_defconfig 逐行一致：
+          #  DEBUG_INFO_DWARF5 -> REDUCED，禁用 502 个无关消费类驱动，=m 2628 -> 2126）
           cp "$GITHUB_WORKSPACE/rk3588/rk3588-evb4-lp4-v10_defconfig" \
              "$KERNEL_SRC/arch/arm64/configs/rk3588_defconfig"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" rk3588_defconfig
