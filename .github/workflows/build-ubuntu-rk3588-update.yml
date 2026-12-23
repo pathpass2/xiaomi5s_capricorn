@@ -530,10 +530,26 @@ jobs:
             26.04) VERS="26.04" ;;
           esac
           for VER in $VERS; do
-            test -s "$OUT/rootfs-${VER}.img" || { echo "::error::missing rootfs-${VER}.img"; exit 1; }
+            IMG="$OUT/rootfs-${VER}.img"
+            test -s "$IMG" || { echo "::error::missing rootfs-${VER}.img"; exit 1; }
             ls "$OUT/RK3588-ubuntu${VER}-update.img.zip" >/dev/null 2>&1 \
               || ls "$OUT/RK3588-ubuntu${VER}-update.img.zip.part"* >/dev/null 2>&1 \
               || { echo "::error::missing update.img zip for $VER"; exit 1; }
+            # GitHub Release 单文件上限 2GiB：rootfs-*.img 超限就压缩（压缩后仍超限再分卷 .part00 .part01 ...）
+            BYTES=$(stat -c%s "$IMG")
+            if [ "$BYTES" -gt $((2000*1024*1024)) ]; then
+              rm -f "$IMG.zip" "$IMG".zip.part*
+              ( cd "$OUT" && zip -9 -q "$(basename "$IMG").zip" "$(basename "$IMG")" )
+              rm -f "$IMG"
+              ZB=$(stat -c%s "$IMG.zip")
+              if [ "$ZB" -gt $((2000*1024*1024)) ]; then
+                split -b 1900M -d -a 2 "$IMG.zip" "$IMG.zip.part"
+                rm -f "$IMG.zip"
+                echo "::notice::rootfs $VER $((BYTES/1024/1024))MiB -> $(ls "$IMG".zip.part* | xargs -n1 basename | tr '\n' ' ')"
+              else
+                echo "::notice::rootfs $VER $((BYTES/1024/1024))MiB -> $(basename "$IMG").zip ($((ZB/1024/1024))MiB)"
+              fi
+            fi
           done
           # 根据 parameter.txt 生成 RKDevTool「下载镜像」配置 ubuntu.cfg（RKDevTool 二进制 ConfigFile 格式）
           # 行: Loader(MiniLoaderAll.bin,0) / uboot(uboot.img,0x4000) / boot(boot.img,0x6000)
@@ -622,14 +638,14 @@ jobs:
             **资产**
             - `RK3588-ubuntu24.04-update.img.zip`：Ubuntu 24.04 (noble) update.img（单个压缩包，解压即得 `.img`）
             - `RK3588-ubuntu26.04-update.img.zip`：Ubuntu 26.04 (resolute) update.img（单个压缩包，解压即得 `.img`）
-            - `rootfs-24.04.img` / `rootfs-26.04.img`：两版 ext4 rootfs（UUID `${{ env.ROOT_UUID }}`，可单独 dd 到 rootfs 分区）
+            - `rootfs-24.04.img` / `rootfs-26.04.img`：两版 ext4 rootfs（UUID `${{ env.ROOT_UUID }}`，可单独 dd 到 rootfs 分区）。若镜像超过 GitHub 单文件 2GiB 限制，会自动改为压缩资产 `rootfs-XX.img.zip`（或分卷 `rootfs-XX.img.zip.part*`），使用前先解压/合并得到 `rootfs-XX.img`
             - `boot.img`：Android boot.img（Image + initrd ramdisk + resource(dtb + logo.bmp)）
             - `uboot.img`：Rockchip 官方 U-Boot FIT（含 BL31 + OP-TEE）
             - `MiniLoaderAll.bin`：瑞芯微刷机 loader
             - `ubuntu.cfg`：RKDevTool「下载镜像」配置文件（按 parameter.txt 分区偏移生成：Loader / uboot@0x4000 / boot@0x6000 / rootfs@0x26000；rootfs-24.04 与 rootfs-26.04 各一行，默认不勾选，按需勾选其一）
             - `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包
 
-            **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip RK3588-ubuntu24.04-update.img.zip`；分卷则先 `cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip`
+            **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip RK3588-ubuntu24.04-update.img.zip`；分卷则先 `cat RK3588-ubuntu24.04-update.img.zip.part* > RK3588-ubuntu24.04-update.img.zip && unzip RK3588-ubuntu24.04-update.img.zip`。rootfs 若为 `rootfs-24.04.img.zip` / `.part*` 同理先解压/合并出 `rootfs-24.04.img`
 
             **刷机**：Windows 用 RKDevTool「升级固件」选择 `update.img`；Linux 用 `upgrade_tool UF RK3588-ubuntu24.04-update.img`
 

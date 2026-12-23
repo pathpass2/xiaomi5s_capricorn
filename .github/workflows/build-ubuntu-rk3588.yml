@@ -553,16 +553,24 @@ jobs:
             # 提取 initrd 供 boot 分区生成 uInitrd（两版各自一份）
             sudo cp "$MNT/boot/initrd.img-$KVER" "$OUT/initrd-${VER}.img"
 
-            # 记录实际 rootfs 用量（KiB），最终镜像按此 + 余量决定大小
-            USED_KIB=$(sudo du -sk --exclude=/proc --exclude=/sys --exclude=/dev "$MNT" 2>/dev/null | awk '{print $1}' || true)
+            # 清 staging + 绑定挂载；必须先卸载再做 e2fsck（在挂载状态下跑 e2fsck -f -y 会改动正在使用的 fs）
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/consolefonts" "$MNT/tmp/configure-chroot.sh"
+            sudo sync
+            sudo umount -R "$MNT" 2>/dev/null || true
+            if mountpoint -q "$MNT"; then
+              sleep 2; sudo fuser -km "$MNT" 2>/dev/null || true; sudo umount -R "$MNT"
+            fi
+            ! mountpoint -q "$MNT" || { echo "::error::$MNT still mounted"; exit 1; }
+            set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs ($rc)"; exit 1; }
+
+            # 记录实际 rootfs 用量（KiB）：干净 e2fsck 后 ro 重新挂载再 du；最终镜像 = 用量 + 2GiB 余量
+            sudo mount -o loop,ro "$ROOTFS_IMG" "$MNT"
+            USED_KIB=$(sudo du -sk "$MNT" | awk '{print $1}')
+            sudo umount "$MNT"
             KEY=$(echo "$VER" | tr '.' '_')
             echo "ROOTFS_KIB_${KEY}=$USED_KIB" >> "$GITHUB_ENV"
             echo "::notice::rootfs $VER used $((USED_KIB/1024)) MiB"
-
-            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/firmware" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/consolefonts" "$MNT/tmp/configure-chroot.sh"
-            set +e; e2fsck -f -y "$ROOTFS_IMG"; rc=$?; set -e
-            [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
-            sudo umount -R "$MNT" 2>/dev/null || true
             echo "::notice::rootfs $VER -> $ROOTFS_IMG"
           done
 
@@ -611,7 +619,7 @@ jobs:
             KEY=$(echo "$VER" | tr '.' '_')
             eval USED_KIB=\$ROOTFS_KIB_${KEY}
             [ -n "$USED_KIB" ] && [ "$USED_KIB" -gt 0 ] || { echo "::error::missing rootfs size for $VER"; exit 1; }
-            ROOT_MIB=$(( USED_KIB / 1024 + 1024 ))
+            ROOT_MIB=$(( USED_KIB / 1024 + 2048 ))
             DISK_MIB=$(( 16 + BOOT_MIB + ROOT_MIB ))
             ROOTFS_END=$(( BOOT_START_SEC + BOOT_MIB * 2048 - 1 ))   # boot 分区末扇区
 
@@ -637,7 +645,13 @@ jobs:
             sudo mkdir -p /tmp/rootfs-src /tmp/fullp2 /tmp/fullp1
             sudo mount -o loop,ro "$ROOTFS_IMG" /tmp/rootfs-src
             sudo mount -o rw "${LOOPDEV}p2" /tmp/fullp2
-            sudo rsync -aS --delete /tmp/rootfs-src/ /tmp/fullp2/
+            echo "--- target rootfs partition before rsync ---"; sudo df -h /tmp/fullp2 || true; sudo df -i /tmp/fullp2 || true
+            # -H：保留硬链接，避免源 fs 硬链接文件在目标 fs 被展开复制后撑爆分区
+            if ! sudo rsync -aHS --delete /tmp/rootfs-src/ /tmp/fullp2/; then
+              echo "::error::rsync rootfs -> full image failed"
+              sudo df -h /tmp/fullp2 || true; sudo df -i /tmp/fullp2 || true; sudo du -sk /tmp/rootfs-src || true
+              exit 1
+            fi
             sudo umount /tmp/rootfs-src
 
             # 写入 boot 分区（armbian 风格：带版本号的文件 + 无版本软链，一眼可见内核版本）
