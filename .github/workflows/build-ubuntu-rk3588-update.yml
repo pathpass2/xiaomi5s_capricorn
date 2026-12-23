@@ -135,6 +135,30 @@ jobs:
           echo "KVER=$(make -C "$RUNNER_TEMP/kernel" kernelversion 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+' | head -n1)" >> "$GITHUB_ENV"
 
+      - name: Apply rk3588 kernel patches (CPLL=1500MHz fix for gmac1)
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # Rockchip U-Boot 把 CPLL 留在 1188MHz，clk_gmac_125m = CPLL/12 = 99MHz，
+          # 导致 RGMII TX 异常（link up / RX 正常，但 DHCP 拿不到 IP）。
+          # 0001: dts 把 CPLL 设为 1500MHz（1500/12 = 125MHz）
+          # 0002: clk-pll 改写 CPLL 时 gate 其时钟源（否则卡在 Starting kernel）
+          shopt -s nullglob
+          PATCHES=("$GITHUB_WORKSPACE"/rk3588/patches/*.patch)
+          [ "${#PATCHES[@]}" -gt 0 ] || { echo "::error::rk3588/patches 下没有补丁"; exit 1; }
+          for p in "${PATCHES[@]}"; do
+            echo "===== applying $(basename "$p") ====="
+            if ! git apply --verbose -p1 "$p"; then
+              echo "::warning::git apply 失败，改用 patch -p1 --fuzz=3"
+              patch -p1 --forward --fuzz=3 < "$p"
+            fi
+          done
+          grep -q 'PLL_CPLL' arch/arm64/boot/dts/rockchip/rk3588-base.dtsi \
+            || { echo "::error::rk3588-base.dtsi 未包含 PLL_CPLL（0001 补丁未生效）"; exit 1; }
+          grep -q '0x84c' drivers/clk/rockchip/clk-pll.c \
+            || { echo "::error::clk-pll.c 未包含 CPLL source gating（0002 补丁未生效）"; exit 1; }
+          git diff --stat
+
       - name: Fix Script Permissions
         run: |
           set -euxo pipefail
