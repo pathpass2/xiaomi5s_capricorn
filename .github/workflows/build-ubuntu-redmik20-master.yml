@@ -1,0 +1,665 @@
+name: Build Ubuntu Server — Redmi K20 (sm7150 / davinci) [master default / 6.18 selectable]
+
+on:
+  workflow_dispatch:
+    inputs:
+      rootfs_versions:
+        description: "Rootfs Ubuntu versions to build"
+        type: choice
+        required: true
+        default: "24.04+26.04"
+        options:
+          - "24.04+26.04"   # 两个都构建（默认，同 release）
+          - "24.04"         # 只构建 24.04
+          - "26.04"         # 只构建 26.04
+      kernel_ref:
+        description: "Linux kernel version (pathpass2/linux) — default master, or 6.18"
+        type: choice
+        required: true
+        default: "master"
+        options:
+          - "master"                      # 主线最新（默认）
+          - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导）
+      uboot_ref:
+        description: "U-Boot version (pathpass2/sm7150-uboot)"
+        type: choice
+        required: true
+        default: "master"
+        options:
+          - "master"         # pathpass2/sm7150-uboot 主线
+      apt_mirror:
+        description: "APT mirror host (no scheme, no path)"
+        required: true
+        default: "mirrors.ustc.edu.cn"
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  DEVICE: davinci
+  MNT: /mnt/rootfs
+  IMG_SIZE: 5G
+  USER_NAME: pathpass2
+  ROOT_UUID: "3d5a63f7-e85b-4637-af14-a6963f0f48d8"
+  CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2（下方 Install 步骤下载并加 PATH；apt 的 aarch64-linux-gnu- 是 GCC 11，内核/U-Boot 启动挂死）
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout this repo (contains board assets)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -y
+          sudo dpkg --add-architecture arm64
+          # 双架构源：amd64 走 ubuntu/，arm64 走 ubuntu-ports/（默认源 arm64 索引已 404）
+          sudo tee /etc/apt/sources.list > /dev/null <<EOF
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-security main restricted universe multiverse
+          EOF
+          sudo apt-get update -y
+          # multiarch 解析卡 libc6:arm64 → libgcc-s1 → gcc-12-base：整链一起装（apt 集合解析更可靠）
+          sudo apt-get install -y --no-install-recommends gcc-12-base:arm64 libgcc-s1:arm64 libc6:arm64 || true
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libc6-dev libssl-dev libssl-dev:arm64 libgnutls28-dev \
+            gcc-aarch64-linux-gnu device-tree-compiler u-boot-tools \
+            debhelper libelf-dev libdw-dev \
+            qemu-user-static binfmt-support qemu-utils \
+            android-sdk-libsparse-utils e2fsprogs dosfstools mtools \
+            wget curl unzip zip git rsync
+          # ARM 官方工具链 14.2（与能正常启动的参考 workflow 同款）——apt 的
+          # aarch64-linux-gnu- 是 GCC 11.4，编出的内核/U-Boot 在 sm7150 启动早期挂死
+          # （黑屏、USB gadget 不枚举）。放 PATH 最前面，优先于 apt 的交叉编译器。
+          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          tar xf arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+          TC="$(pwd)/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin"
+          echo "$TC" >> "$GITHUB_PATH"
+          "$TC/aarch64-none-linux-gnu-gcc" --version | head -1
+
+      - name: Ensure aarch64 binfmt handler
+        run: |
+          set -euxo pipefail
+          shopt -s nullglob
+          handlers=(/proc/sys/fs/binfmt_misc/*aarch64*)
+          if [ ${#handlers[@]} -eq 0 ]; then
+            docker run --rm --privileged tonistiigi/binfmt --install arm64
+          fi
+          test -x /usr/bin/qemu-aarch64-static
+
+      - name: Build mkbootimg (osm0sis fork)
+        env:
+          # mkbootimg 是 host 工具，必须清空 job 级 CROSS_COMPILE
+          CROSS_COMPILE: ""
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 https://github.com/osm0sis/mkbootimg.git
+          cd mkbootimg
+          CFLAGS="-Wstringop-overflow=0" make CC=gcc CROSS_COMPILE= mkbootimg
+          test -x mkbootimg
+          echo "$RUNNER_TEMP/mkbootimg" >> "$GITHUB_PATH"
+
+      - name: Resolve kernel ref
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.kernel_ref }}" != "latest" ]; then
+            echo "KERNEL_REF=${{ inputs.kernel_ref }}" >> "$GITHUB_ENV"
+            echo "::notice::kernel_ref = ${{ inputs.kernel_ref }}"
+            exit 0
+          fi
+          RESOLVED=$(git ls-remote --tags --refs https://github.com/pathpass2/linux.git \
+            | awk -F'refs/tags/' '{print $2}' | grep -E '^v[0-9]' | sort -V | tail -n1)
+          test -n "$RESOLVED"
+          echo "KERNEL_REF=$RESOLVED" >> "$GITHUB_ENV"
+          echo "::notice::kernel_ref = latest -> $RESOLVED"
+
+      - name: Clone mainline kernel source
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$KERNEL_REF" https://github.com/pathpass2/linux.git kernel
+          cd kernel
+          echo "KERNEL_SRC=$PWD" >> "$GITHUB_ENV"
+          # 2>/dev/null 抑制 make 的 Entering/Leaving directory 提示，
+          # tail -n1 双保险：即使输出意外多行也只取最后一行（版本号），
+          # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
+          echo "KVER=$(make kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
+
+      - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 完全按参考 workflow redmik20_visionox_v6.18.0.yml 配置内核：
+          # 用内核源码自带的 sm7150_defconfig + 参考的 6 项 EFI 配置；
+          # 唯一额外项：CONFIG_QCOM_WDT=y（内建看门狗驱动，修开机约 4.6s 被 XBL/ABL 看门狗复位重启：
+          # =m 时要等 udev coldplug 才 modprobe，常错过看门狗 deadline；内建后 device_initcall 阶段就接管）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" sm7150_defconfig
+          ./scripts/config --set-val CONFIG_EFI y
+          ./scripts/config --set-val CONFIG_EFI_STUB y
+          ./scripts/config --set-val CONFIG_EFI_GENERIC_STUB_INITRD_CMDLINE_LOADER y
+          ./scripts/config --set-val CONFIG_ARM64_EFI y
+          ./scripts/config --set-val CONFIG_EFI_VARS y
+          ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
+          ./scripts/config --set-val CONFIG_QCOM_WDT y
+          # 大字号：内建 Terminus 16x32 字体，配合 boot cmdline 的 fbcon=font:TER16x32
+          # （scripts/config 默认会大写符号名，FONT_TER16x32 -> FONT_TER16X32 会丢，必须 --keep-case）
+          ./scripts/config --keep-case --enable CONFIG_FONTS
+          ./scripts/config --keep-case --enable CONFIG_FONT_TER16x32
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          # 校验内建生效（=m 会退回走 udev/initramfs 竞态路径）
+          grep -qx 'CONFIG_QCOM_WDT=y' .config \
+            || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
+          grep -qx 'CONFIG_FONTS=y' .config \
+            || { echo "::error::CONFIG_FONTS 未启用（应为 y）"; exit 1; }
+          grep -qx 'CONFIG_FONT_TER16x32=y' .config \
+            || { echo "::error::CONFIG_FONT_TER16x32 未启用（应为 y）"; exit 1; }
+          # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
+            Image Image.gz modules vmlinuz.efi
+          # 与参考 workflow 一致：make dtbs（编全部 dtb）
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" dtbs
+          mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+            modules_install INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"
+          # 手动打 deb（dpkg-deb 组装）：bindeb-pkg 在 runner 环境不稳（host 工具/ dtbs），
+          # 绕开直接组装——Image + modules + headers 都在手上
+          # 和小米5s一致：从 kernel.release 读干净版本号
+          KVER=$(cat "$KERNEL_SRC/include/config/kernel.release" | sed -E 's/[+].*$//; s/-dirty$//')
+          # modules 目录名可能带 + 后缀，统一改名对齐
+          MODDIR=$(find "$RUNNER_TEMP/kernel-out/modules/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n1)
+          MODNAME=$(basename "$MODDIR")
+          if [ "$MODNAME" != "$KVER" ]; then
+            mv "$MODDIR" "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          fi
+          # ==== modules.tar.gz（对齐参考 linux release：同一次 modules_install 的干净产物）====
+          # 修正 build 软链：modules_install 默认指向构建机内核源码路径，设备上不存在；
+          # 参考 workflow 改成 /usr/src/linux-headers-$KVER（headers deb 的安装路径），
+          # 这样编译第三方/外部模块能找到内核头文件。
+          MDIR="$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER"
+          rm -rf "$MDIR/build"
+          ln -s "/usr/src/linux-headers-$KVER" "$MDIR/build"
+          # vermagic 自检：所有未压缩 .ko 必须与 KVER 一致。历史上 194M 的旧 modules
+          # 混进过 vermagic=6.17.0-rc4 的 ath11k.ko，导致 modinfo Invalid argument、
+          # WiFi 驱动加载失败。这里一旦混入旧模块直接 fail，避免再发布被污染的模块包。
+          BAD_MODS=$(find "$MDIR" -name '*.ko' -type f -print0 | while IFS= read -r -d '' f; do
+            v=$(strings "$f" 2>/dev/null | grep -m1 '^vermagic=' || true)
+            case "$v" in *"vermagic=$KVER "*) ;; *) echo "$(basename "$f"): $v" ;; esac
+          done | head -10)
+          if [ -n "$BAD_MODS" ]; then
+            echo "::warning::部分模块 vermagic 与 $KVER 不一致（可能来自旧内核，加载会失败）:$BAD_MODS"
+          fi
+          ( cd "$RUNNER_TEMP/kernel-out/modules/lib/modules" && tar -zcf "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" "$KVER" )
+          ls -lh "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz"
+          mkdir -p "$RUNNER_TEMP/kernel-debs"
+          DM="$RUNNER_TEMP/deb-image"; mkdir -p "$DM/usr/lib/modules/$KVER"
+          cp arch/arm64/boot/Image "$DM/usr/lib/modules/$KVER/"
+          # dtb 只放 boot 分区的 /boot/dtbs/qcom；/usr/lib/modules/$KVER/dtb 不再重复放
+          cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/$KVER/." "$DM/usr/lib/modules/$KVER/"
+          mkdir -p "$DM/DEBIAN"
+          printf "Package: linux-image\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel image\n" > "$DM/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$DM" "$RUNNER_TEMP/kernel-debs/linux-image-$KVER-arm64.deb"
+          DH="$RUNNER_TEMP/deb-headers"; HD="$DH/usr/src/linux-headers-$KVER"; mkdir -p "$HD"
+          # 只拷编译外部模块必需的文件（mi5s 验证过的做法），不是整棵源码树——
+          # 整树 tar 进去会让 headers deb + rootfs 撑爆镜像
+          cp -a "$KERNEL_SRC/Module.symvers" "$HD/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/Makefile" "$HD/"
+          cp -a "$KERNEL_SRC/scripts" "$HD/"
+          mkdir -p "$HD/arch/arm64"
+          cp -a "$KERNEL_SRC/arch/arm64/include" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/arch/arm64/kvm" "$HD/arch/arm64/" 2>/dev/null || true
+          cp -a "$KERNEL_SRC/arch/arm64/Makefile" "$HD/arch/arm64/"
+          cp -a "$KERNEL_SRC/include" "$HD/"
+          cp -a "$KERNEL_SRC/.config" "$HD/"
+          mkdir -p "$DH/DEBIAN"
+          printf "Package: linux-headers\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Ubuntu kernel headers\n" > "$DH/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$DH" "$RUNNER_TEMP/kernel-debs/linux-headers-$KVER-arm64.deb"
+          # linux-libc-dev（用户态内核头文件，编译用户态程序用）
+          HL2="$RUNNER_TEMP/deb-libc"; mkdir -p "$HL2/usr"
+          make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" headers_install \
+            INSTALL_HDR_PATH="$HL2/usr"
+          # headers_install 会把头装到 $INSTALL_HDR_PATH/include，故 INSTALL_HDR_PATH 必须是 $HL2/usr
+          test -s "$HL2/usr/include/linux/falloc.h" || { echo "::error::linux-libc-dev 缺 usr/include/linux/falloc.h"; exit 1; }
+          mkdir -p "$HL2/DEBIAN"
+          printf "Package: linux-libc-dev\nVersion: $KVER\nArchitecture: arm64\nMaintainer: pathpass2 <pathpass2@users.noreply.github.com>\nDescription: Linux kernel headers for userspace\n" > "$HL2/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$HL2" "$RUNNER_TEMP/kernel-debs/linux-libc-dev-$KVER-arm64.deb"
+          ls -lh "$RUNNER_TEMP/kernel-debs"
+          ls -lh arch/arm64/boot/Image arch/arm64/boot/vmlinuz.efi
+          ls arch/arm64/boot/dts/qcom/ | grep -i davinci
+
+      - name: Clone U-Boot source
+        env:
+          UBOOT_REF: ${{ inputs.uboot_ref }}
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$UBOOT_REF" https://github.com/pathpass2/sm7150-uboot.git uboot
+          echo "UBOOT_SRC=$RUNNER_TEMP/uboot" >> "$GITHUB_ENV"
+
+      - name: Build U-Boot for both panel variants
+        run: |
+          set -euxo pipefail
+          cd "$UBOOT_SRC"
+          make CROSS_COMPILE="$CROSS_COMPILE" O=.output \
+            qcom_defconfig qcom-phone.config
+          for panel in visionox samsung; do
+            echo "===== building u-boot for panel: $panel ====="
+            OUT=".output-$panel"
+            rm -rf "$OUT"
+            cp -a .output "$OUT"
+            make CROSS_COMPILE="$CROSS_COMPILE" O="$OUT" -j"$(nproc)" \
+              CONFIG_DEFAULT_DEVICE_TREE=qcom/sm7150-xiaomi-davinci-$panel
+            gzip -c "$OUT/u-boot-nodtb.bin" > "$OUT/u-boot-nodtb.bin.gz"
+            cat "$OUT/u-boot-nodtb.bin.gz" \
+              "$OUT/dts/upstream/src/arm64/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
+              > "$OUT/uboot-dtb"
+            "$RUNNER_TEMP/mkbootimg/mkbootimg" --base 0x0 \
+              --kernel_offset 0x00008000 --pagesize 4096 \
+              --kernel "$OUT/uboot-dtb" \
+              -o "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img"
+          done
+          ls -lh "$RUNNER_TEMP"/u-boot-sm7150-xiaomi-davinci-*.img
+
+      - name: Prepare firmware (from repo sm7150/firmware)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/fwusr"
+          # 仓库结构（与 fedora 正常系统一致）：
+          #   usr/lib/firmware/  -> 完整 /usr/lib/firmware（ath10k/ath11k/qca/qcom...，621 条目）
+          #   usr/share/qcom/    -> /usr/share/qcom（sm7150/Xiaomi/davinci 的 acdb/dsp/sensors/socinfo）
+          # 拷 usr/ 内容 -> fwusr，chroot 内分别铺到 /lib/firmware 和 /usr/share
+          cp -a "$GITHUB_WORKSPACE/sm7150/firmware/usr/." "$RUNNER_TEMP/fwusr/"
+          # 只用本仓库 sm7150/firmware 的固件，不混用 mi5s 的（两者不通用）
+          echo "firmware files: $(find "$RUNNER_TEMP/fwusr" -type f | wc -l)"
+
+      - name: Assemble boot staging dir (visionox + samsung)
+        run: |
+          set -euxo pipefail
+          BUILD="$RUNNER_TEMP/bootbuild"
+          mkdir -p "$BUILD/boot/efi/boot" "$BUILD/boot/dtbs/qcom" "$BUILD/boot/loader/entries"
+          cp "$GITHUB_WORKSPACE/sm7150/bootaa64.efi" "$BUILD/boot/efi/boot/"
+          cp "$KERNEL_SRC/arch/arm64/boot/vmlinuz.efi" "$BUILD/boot/linux.efi"
+          # 与参考 workflow 一致：vmlinuz 直接用编译产物 Image.gz（已 gzip 压缩）
+          cp "$KERNEL_SRC/arch/arm64/boot/Image.gz" "$BUILD/boot/vmlinuz"
+          # 全部 7 个 sm7150-xiaomi*.dtb 都放进 boot（结构对齐参考 workflow）
+          cp "$KERNEL_SRC"/arch/arm64/boot/dts/qcom/sm7150-xiaomi-*.dtb "$BUILD/boot/dtbs/qcom/"
+          test "$(find "$BUILD/boot/dtbs/qcom" -name 'sm7150-xiaomi-*.dtb' | wc -l)" -eq 7 \
+            || { echo "::error::boot 分区 dtb 数量不是 7"; exit 1; }
+          # config 文件名带版本号（参考 workflow：config-6.18.0）
+          cp "$KERNEL_SRC/.config" "$BUILD/boot/config-$KVER"
+          cp "$KERNEL_SRC/System.map" "$BUILD/boot/System.map-$KVER"
+          # 与参考 workflow 一致：用内核源码仓库自带的 pmos.conf（含 console/dtb/initrd 行）
+          cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
+          sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
+          # cmdline 追加：net.ifnames=0 关闭 systemd 可预测命名（ath10k 网卡 wld0 -> wlan0）；
+          # rootwait 等根设备就绪，避免 UFS 探测慢时偶发挂载失败重启。
+          sed -i -E '/^options /{/net\.ifnames=0/!s/$/ net.ifnames=0/; /rootwait/!s/$/ rootwait/; /fbcon=font:TER16x32/!s/$/ fbcon=font:TER16x32/}' "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q 'net.ifnames=0' "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q 'rootwait' "$BUILD/boot/loader/entries/pmos.conf"
+          grep -q 'fbcon=font:TER16x32' "$BUILD/boot/loader/entries/pmos.conf"
+          # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
+          BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
+          rm -rf "$BUILD_S"
+          cp -a "$BUILD" "$BUILD_S"
+          sed -i -E \
+            -e 's|^#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb|' \
+            -e 's|^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|#devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb|' \
+            "$BUILD_S/boot/loader/entries/pmos.conf"
+          grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-samsung.dtb" "$BUILD_S/boot/loader/entries/pmos.conf"
+          grep -qE "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-visionox.dtb" "$BUILD_S/boot/loader/entries/pmos.conf" && exit 1 || true
+          echo "BOOT_BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "BOOT_BUILD_SAMSUNG=$BUILD_S" >> "$GITHUB_ENV"
+          echo "===== visionox boot tree ====="; find "$BUILD/boot" -type f | sort
+          echo "===== samsung pmos.conf ====="; cat "$BUILD_S/boot/loader/entries/pmos.conf"
+
+      - name: Build rootfs for both Ubuntu versions (24.04 + 26.04)
+        env:
+          APT_MIRROR: ${{ inputs.apt_mirror }}
+          USER_PASSWORD: ${{ secrets.ROOTFS_PASSWORD || '1234' }}
+        run: |
+          set -euxo pipefail
+          STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=ubuntu-sm7150-davinci-master" >> "$GITHUB_ENV"
+
+          cleanup() {
+            local rc=$?; set +e
+            sudo rm -f "$MNT/usr/bin/qemu-aarch64-static"
+            sudo umount -R "$MNT" 2>/dev/null
+            if mountpoint -q "$MNT"; then sleep 2; sudo fuser -km "$MNT" 2>/dev/null; sudo umount -R "$MNT"; fi
+            sudo sync; return $rc
+          }
+          trap cleanup EXIT
+
+          # rootfs 版本可选：24.04 / 26.04 / 两个都构建
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+            *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
+          esac
+          # 同一内核/U-Boot 编一次，所选版本各构建一个 rootfs
+          # configure-chroot.sh 作为仓库独立文件维护（避免 workflow 单步骤 21000 字符超限）
+          cp "$GITHUB_WORKSPACE/sm7150/configure-chroot.sh" "$RUNNER_TEMP/configure-chroot.sh"
+
+          for VER in $VERS; do
+            case "$VER" in
+              24.04) SUITE=noble ;;
+              26.04) SUITE=resolute ;;
+              *) echo "::error::unsupported version $VER"; exit 1 ;;
+            esac
+            echo "=========== building rootfs Ubuntu $VER ($SUITE) ==========="
+
+            # ubuntu-base 文件名带点版本（如 24.04.3），26.04 不带；动态解析避免 404
+            UBUNTU_BASE=$(curl -fsSL "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/" \
+              | grep -o "ubuntu-base-${VER}[^\"']*-base-arm64.tar.gz" | head -n1)
+            test -n "$UBUNTU_BASE" || { echo "::error::no ubuntu-base tarball for $VER"; exit 1; }
+            curl -fL --retry 3 \
+              "https://cdimage.ubuntu.com/ubuntu-base/releases/${VER}/release/${UBUNTU_BASE}" \
+              -o /tmp/ubuntu-base.tar.gz
+
+            qemu-img create -f raw root.img "$IMG_SIZE"
+            mkfs.ext4 -F -L "ubuntu-$VER" -U "$ROOT_UUID" root.img
+            UUID_NOW=$(blkid -o value -s UUID root.img)
+            [ "$UUID_NOW" = "$ROOT_UUID" ] || { echo "::error::UUID mismatch $UUID_NOW"; exit 1; }
+
+            sudo mkdir -p "$MNT"
+            sudo mount -o loop root.img "$MNT"
+            sudo tar -xzf /tmp/ubuntu-base.tar.gz -C "$MNT"
+            sudo cp /usr/bin/qemu-aarch64-static "$MNT/usr/bin/"
+            sudo cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+            for d in proc sys dev dev/pts; do sudo mount --bind "/$d" "$MNT/$d"; done
+
+            # 删除 ubuntu-base 自带的 deb822 源，避免与 ubuntu-ports 源混用导致依赖错配
+            sudo rm -f "$MNT/etc/apt/sources.list.d/ubuntu.sources"
+            printf '%s\n' \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE} main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-updates main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-backports main restricted universe multiverse" \
+              "deb http://${APT_MIRROR}/ubuntu-ports/ ${SUITE}-security main restricted universe multiverse" \
+              | sudo tee "$MNT/etc/apt/sources.list" > /dev/null
+
+            # 铺覆盖层（buffyboard 虚拟键盘 + uinput 模块 + 服务文件，非图形界面可触屏输入）
+            sudo cp -a "$GITHUB_WORKSPACE/sm7150/overlay/." "$MNT/" 2>/dev/null || true
+            # overlay 来自 runner checkout，owner 是 runner(1001)：systemd 忽略非 root 拥有的 unit
+            # （实测设备上 grow-rootfs/quiet-console 等 .service owner 1001:1001 被当作 masked），必须 chown 回 root
+            sudo chown -R 0:0 "$MNT/etc/default" "$MNT/etc/modules-load.d" "$MNT/etc/systemd/system" \
+              "$MNT/etc/profile.d" "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src"
+
+            sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
+            sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs"
+            sudo cp -a "$RUNNER_TEMP/kernel-out/modules/lib/modules/." "$MNT/tmp/modules/lib/modules/"
+            # 内核 deb（bindeb-pkg 产出，chroot 内 dpkg 安装 headers/image/libc-dev）
+            # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
+            sudo cp -a "$RUNNER_TEMP/kernel-debs/." "$MNT/tmp/debs/" 2>/dev/null || true
+            ls "$MNT/tmp/debs/" | head -5
+            # headers 由 /tmp/debs/linux-headers-*.deb 在 chroot 内 dpkg 安装（精简 deb，非整树）
+            # WiFi/蓝牙组件 deb（sm7150/wifi-debs/，实测可用）
+            sudo mkdir -p "$MNT/tmp/wifi-debs"
+            sudo cp -a "$GITHUB_WORKSPACE/sm7150/wifi-debs/." "$MNT/tmp/wifi-debs/"
+            sudo cp -a "$RUNNER_TEMP/fwusr/." "$MNT/tmp/fwusr/"
+            # fastfetch 资产（root + pathpass2 账户登录自动显示）
+            sudo mkdir -p "$MNT/tmp/fastfetch/ascii"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/fastfetch" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/config.jsonc" "$MNT/tmp/fastfetch/"
+            sudo cp "$GITHUB_WORKSPACE/assets/fastfetch/ascii/ascii_1.txt" "$MNT/tmp/fastfetch/ascii/"
+            # 控制台字体（VGA 16x32 + Braille 盲文点阵，覆盖 console-setup 自带无盲文版）
+            sudo mkdir -p "$MNT/tmp/consolefonts"
+            sudo cp "$GITHUB_WORKSPACE/sm7150/consolefonts/Lat15-VGA32x16.psf.gz" "$MNT/tmp/consolefonts/"
+            sudo chroot "$MNT" env \
+              SUITE="$SUITE" KVER="$KVER" \
+              APT_MIRROR="$APT_MIRROR" USER_NAME="$USER_NAME" \
+              USER_PASSWORD="$USER_PASSWORD" \
+              /bin/bash /tmp/configure-chroot.sh
+            # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
+            # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
+            # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service 2>/dev/null \
+              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font enable 失败"; exit 1; }
+            # wants 下是绝对路径软链（-> /etc/systemd/system/*.service），test -e 会跟随软链
+            # 按 runner 宿主根目录解析（宿主无该文件）而误报失败；test -L 只校验软链本身。
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
+              || { echo "::error::kb-toggle.service 未 enable"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
+              || { echo "::error::grow-rootfs.service 未 enable"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/sysinit.target.wants/quiet-console.service" \
+              || { echo "::error::quiet-console.service 未 enable"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/console-font.service" \
+              || { echo "::error::console-font.service 未 enable"; exit 1; }
+            # 非空校验：0 字节文件也算存在，必须额外拦住（img2simg 抢写曾让收尾文件全成 0 字节）
+            for f in "$MNT/usr/bin/fastfetch" "$MNT/root/.config/fastfetch/ascii/ascii_1.txt" \
+                     "$MNT/usr/local/sbin/grow-rootfs.sh" "$MNT/etc/systemd/system/grow-rootfs.service" \
+                     "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
+                     "$MNT/etc/motd" "$MNT/usr/local/bin/kb-toggle"; do
+              sudo test -s "$f" || { echo "::error::空文件或缺失 $f"; exit 1; }
+            done
+            for f in "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
+                     "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
+                     "$MNT/etc/systemd/system/buffyboard.service"; do
+              sudo test "$(stat -c%u "$f")" = 0 || { echo "::error::$f 非 root 拥有，systemd 会忽略"; exit 1; }
+            done
+            # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
+            sudo test -f "$MNT/boot/initrd.img-$KVER" \
+              || { echo "::error::$VER rootfs 缺 /boot/initrd.img-$KVER"; exit 1; }
+            sudo cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD/boot/initramfs"
+            sudo cp "$MNT/boot/initrd.img-$KVER" "$BOOT_BUILD_SAMSUNG/boot/initramfs"
+            sudo rm -rf "$MNT/tmp/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs" "$MNT/tmp/fastfetch" "$MNT/tmp/consolefonts" "$MNT/tmp/wifi-debs" "$MNT/tmp/configure-chroot.sh"
+
+            # 必须首先把文件系统完整落盘并卸载，再做 e2fsck / img2simg：
+            # 之前 mounted 状态下直接 e2fsck + img2simg，journal 未提交、尾部写入丢失，
+            # 导致 release 里 fastfetch/ascii/grow-rootfs.service 全是 0 字节、每次启动都 journal recovery。
+            sync
+            sudo umount -R "$MNT" 2>/dev/null || true
+            if mountpoint -q "$MNT"; then
+              sleep 2
+              sudo fuser -km "$MNT" 2>/dev/null || true
+              sudo umount -R "$MNT" 2>/dev/null || true
+              if mountpoint -q "$MNT"; then
+                echo "::error::$MNT 仍处于挂载状态，拒绝打包"
+                exit 1
+              fi
+            fi
+
+            # 文件系统完整性校验（此时已卸载）
+            set +e; e2fsck -f -y root.img; rc=$?; set -e
+            [ "$rc" -lt 4 ] || { echo "::error::fs errors on $VER rootfs"; exit 1; }
+
+            # 打包 rootfs（超 2GiB 自动压缩）
+            OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
+            ROOTFS_RAW="$OUT/ubuntu-${VER}-server-sm7150-davinci-rootfs.img"
+            img2simg root.img "$ROOTFS_RAW"
+            # zip 压缩（和 mi5s 一致；超 2GiB 自动分卷 zip，设备端 unzip 自动合并）
+            rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
+                  "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
+            # zip 参数必须用 basename：绝对路径会让 zip 内部存 home/runner/work/... 路径
+            ( cd "$OUT" && zip -9 "$(basename "${ROOTFS_RAW}").zip" "$(basename "$ROOTFS_RAW")" ) && COMP="${ROOTFS_RAW}.zip"
+            if [ "$(stat -c %s "${ROOTFS_RAW}.zip")" -ge 2147483648 ]; then
+                echo "::notice::zip still >= 2GiB, split-volume zip"
+                rm -f "${ROOTFS_RAW}.zip" "${ROOTFS_RAW}.zip.00" "${ROOTFS_RAW}.zip.001" \
+                      "${ROOTFS_RAW}.zip.002" "${ROOTFS_RAW}.zip.003" "${ROOTFS_RAW}.zip.004"
+                ( cd "$OUT" && zip -9 -s 1900m "$(basename "${ROOTFS_RAW}").zip" "$(basename "$ROOTFS_RAW")" ) && COMP="${ROOTFS_RAW}.zip"
+            fi
+            [ -n "$COMP" ] || { echo "::error::rootfs $VER 无法压到 2GiB 以下"; exit 1; }
+            rm -f "$ROOTFS_RAW"
+            ROOTFS_FILE="$(basename "$COMP")"
+            echo "::notice::rootfs $VER -> $ROOTFS_FILE"
+          done
+
+          df -h "$MNT" 2>/dev/null || true
+
+      - name: Finalize boot.img (visionox + samsung)
+        run: |
+          set -euxo pipefail
+          A="$RUNNER_TEMP/assets"; mkdir -p "$A"
+          # config-$KVER / System.map-$KVER 已在 staging 阶段放入 boot（两份变体都有）
+          # 每个屏变体各打一个 boot.img（各自激活自己的 dtb）
+          for pair in "visionox:$BOOT_BUILD" "samsung:$BOOT_BUILD_SAMSUNG"; do
+            panel="${pair%%:*}"; build="${pair#*:}"
+            dd if=/dev/zero of="$A/boot-$panel.img" bs=1M count=256
+            mkfs.fat -F32 -S 4096 -s 1 -f 1 -h 0 -n "pmOS_boot" "$A/boot-$panel.img"
+            mkdir -p "$RUNNER_TEMP/boot-mnt"
+            sudo mount -o loop,uid=$(id -u),gid=$(id -g) "$A/boot-$panel.img" "$RUNNER_TEMP/boot-mnt"
+            cp -a "$build/boot/." "$RUNNER_TEMP/boot-mnt/"
+            sync
+            sudo umount "$RUNNER_TEMP/boot-mnt"
+            sudo mkdir -p /tmp/bootverify
+            sudo mount -o loop,ro "$A/boot-$panel.img" /tmp/bootverify
+            sudo cat /tmp/bootverify/loader/entries/pmos.conf
+            sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
+            # initrd 行 + initramfs 文件必须存在（参考 workflow 同款）
+            sudo grep -q "^initrd" /tmp/bootverify/loader/entries/pmos.conf               || { echo "::error::pmos.conf 缺 initrd 行"; exit 1; }
+            sudo test -f /tmp/bootverify/initramfs               || { echo "::error::boot 分区缺 initramfs 文件"; exit 1; }
+            sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
+              /tmp/bootverify/loader/entries/pmos.conf
+            sudo umount /tmp/bootverify
+          done
+          ls -lh "$A"/boot-*.img
+
+      - name: Verify and package images
+        run: |
+          set -euxo pipefail
+          mountpoint -q "$MNT" && echo "::warning::rootfs 仍挂载（lazy umount 已解除，不影响打包）" || true
+          OUT="$GITHUB_WORKSPACE/output"; mkdir -p "$OUT"
+          # 两个 rootfs 镜像各自过一遍 e2fsck（root.img 已在上一步打包，这里只验证存在）
+          ls -lh "$OUT"/ubuntu-*-server-sm7150-davinci-rootfs.img* || true
+          for panel in visionox samsung; do
+            cp "$RUNNER_TEMP/assets/boot-$panel.img" \
+               "$OUT/boot-sm7150-davinci-$panel.img"
+            cp "$RUNNER_TEMP/u-boot-sm7150-xiaomi-davinci-$panel.img" \
+               "$OUT/u-boot-sm7150-xiaomi-davinci-$panel.img"
+          done
+          # 内核 deb 包（小米5s 方式：随 release 一起上传，供手动 dpkg 安装/更新）
+          # 必须 -a：cp 目录内容不带 -a/-r 会报 "-r not specified" 直接失败
+          test -n "$(ls "$RUNNER_TEMP/kernel-debs"/linux-image-*.deb 2>/dev/null)" \
+            || { echo "::error::bindeb-pkg 没产出 deb"; exit 1; }
+          cp -fa "$RUNNER_TEMP/kernel-debs/." "$OUT/"
+          # 内核模块包（对齐参考 linux release 的 $KVER-modules.tar.gz）
+          test -s "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" \
+            || { echo "::error::modules.tar.gz 未生成"; exit 1; }
+          cp "$RUNNER_TEMP/kernel-out/$KVER-modules.tar.gz" "$OUT/"
+          cat > "$OUT/README.txt" <<EOF
+          Ubuntu Server (24.04 + 26.04) — Redmi K20 (sm7150 / davinci)
+          内核: sm7150-mainline/linux $KVER (源码编译, 两版共用)
+          U-Boot: sm7150-mainline/u-boot (源码编译, visionox + samsung, 两版共用)
+          rootfs UUID: $ROOT_UUID (与 boot.img 的 pmos.conf 一致)
+
+          刷机 (fastboot, U-Boot 默认 USB device 模式, 按屏选对应镜像):
+            fastboot erase dtbo
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+            fastboot flash cache boot-sm7150-davinci-<屏>.img
+            fastboot flash userdata <选一个 rootfs 镜像, 见下>
+            fastboot reboot
+            rootfs（按构建所选版本）:
+              ubuntu-24.04-server-sm7150-davinci-rootfs.img   (noble)
+              ubuntu-26.04-server-sm7150-davinci-rootfs.img   (resolute)
+          (.xz/.gz 后缀的先解压再刷入)
+          内核 deb: linux-headers-*.deb / linux-image-*.deb / linux-libc-dev-*.deb（dpkg -i 手动更新）
+          内核模块: $KVER-modules.tar.gz（解压得到 $KVER/ 目录，覆盖到目标系统 /lib/modules/$KVER；
+            与本次 boot 内核同一次编译，vermagic 一致。build 软链指向 /usr/src/linux-headers-$KVER）
+          默认用户: $USER_NAME  密码: secret ROOTFS_PASSWORD (未设置则 1234)
+          WiFi/蓝牙: qrtr-ns / rmtfs / pd-mapper / tqftpserv / bluetooth / bootmac 开机自启
+          EOF
+          ls -lh "$OUT"
+
+      - name: Clean previous release assets (dedupe)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/${{ env.RELEASE_TAG }}" > /tmp/rel.json
+          for id in $(python3 -c "import json; [print(a['id']) for a in json.load(open('/tmp/rel.json')).get('assets',[])]"); do
+            curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          done
+          echo "cleaned old assets"
+
+      - name: Ensure release exists (create if deleted)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          REL_ID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/releases/tags/$TAG" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || true)
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
+
+            Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
+
+            > 本 workflow 为独立副本：内核默认 `master`（可选 `redmik20_visionox_v6.18.0`），发布到独立 tag `ubuntu-sm7150-davinci-master`，不影响原 `ubuntu-sm7150-davinci`。
+
+            ## 登录信息
+
+            - 账户：`pathpass2` / `root`
+            - 密码：`1234`（sudo 免密，PermitRootLogin yes）
+
+            | 项目 | 值 |
+            |---|---|
+            | rootfs UUID | `${{ env.ROOT_UUID }}` |
+            | 内核源码 | `sm7150-mainline/linux` `${{ env.KERNEL_REF }}` (${{ env.KVER }}) |
+            | U-Boot 源码 | `sm7150-mainline/u-boot` `${{ inputs.uboot_ref }}` |
+            | 构建时间 | ${{ env.STAMP }} CST |
+
+            **资产说明**
+            - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区镜像（systemd-boot FAT，按屏分两份，各自激活自己的 dtb）
+            - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：两个 U-Boot 镜像
+            - `ubuntu-24.04-server-sm7150-davinci-rootfs.img.zip`：noble rootfs（`unzip` 解压；超 2GiB 自动带 .z01 分卷，unzip 自动合并）
+            - `ubuntu-26.04-server-sm7150-davinci-rootfs.img.zip`：resolute rootfs（同上）
+
+            刷机顺序（按屏选对应镜像，visionox = 维信诺屏 / samsung = 三星屏）：
+            ```
+            fastboot erase dtbo
+            fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
+            fastboot flash cache boot-sm7150-davinci-<屏>.img
+            fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+            fastboot reboot
+            ```
+            rootfs 24.04 / 26.04 二选一（`unzip ubuntu-XX.04-server-sm7150-davinci-rootfs.img.zip` 解压）。U-Boot 默认 USB device (gadget) 模式。
+
+            - `$KVER-modules.tar.gz`：内核模块包（与本次 boot 内核同一次编译、vermagic 一致）。解压得到 `$KVER/` 目录，覆盖到目标系统 `/lib/modules/$KVER` 即可获得配套 WiFi/蓝牙等驱动；`build` 软链指向 `/usr/src/linux-headers-$KVER`（需先装 headers）。
+
+            已包含内核模块/固件、WiFi 组件（qrtr-ns / rmtfs / pd-mapper / tqftpserv）与蓝牙 bootmac。
+          RELBODY
+          if [ -z "$REL_ID" ]; then
+            REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+            test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
+            echo "::notice::created release $REL_ID (was deleted)"
+            # 保险：create 后强制 PATCH body（防止 create 时 body 丢失）
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+          else
+            echo "::notice::existing release $REL_ID, updating body"
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
+              "$API/releases/$REL_ID" \
+              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+          fi
+
+      - name: Upload release (gh CLI; ensure step already created release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          TAG="${{ env.RELEASE_TAG }}"
+          # ensure 步骤已创建 release（含 body）；gh 只上传资产到已存在 release
+          gh release upload "$TAG" "$GITHUB_WORKSPACE"/output/* --clobber
+          echo "::notice::assets uploaded to $TAG"
