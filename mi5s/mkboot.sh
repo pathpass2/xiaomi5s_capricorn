@@ -8,7 +8,7 @@ mkbootimg --base 0x80000000 \
         --pagesize 4096 \
         --second_offset 0x00f00000 \
         --ramdisk ./tmp_mkboot/initrd.img \
-        --cmdline "earlycon console=tty0 root=UUID=cf0a4308-8a5e-4f83-8750-9dfe2bb0e336 rw loglevel=3 splash"\
+        --cmdline "earlycon console=tty0 root=UUID=cf0a4308-8a5e-4f83-8750-9dfe2bb0e336 rw loglevel=3 splash net.ifnames=0"\
         --kernel ./tmp_mkboot/kernel-dtb -o ./tmp_mkboot/boot.img
 rm ./tmp_mkboot/dtb
 rm ./tmp_mkboot/kernel-dtb

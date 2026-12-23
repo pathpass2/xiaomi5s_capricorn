@@ -311,7 +311,8 @@ jobs:
             UUID=$(blkid root.img | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
             cp "$GITHUB_WORKSPACE/mi5s/boot.img" ./boot.img
             abootimg -x boot.img
-            sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo|" bootimg.cfg
+            # net.ifnames=0：关闭 systemd 可预测命名，ath10k 网卡固定为 wlan0（同 sm7150）
+            sed -i "s|^cmdline = .*|cmdline = console=tty0 root=UUID=$UUID rw loglevel=3 splash cpuidle.governor=teo net.ifnames=0|" bootimg.cfg
             cat /rootfs/tmp_mkboot/Image.gz /rootfs/tmp_mkboot/msm8996pro-xiaomi-capricorn-td4722.dtb > /rootfs/tmp_mkboot/kernel-dtb
             cp /rootfs/tmp_mkboot/initrd.img initrd.img
             cp /rootfs/tmp_mkboot/kernel-dtb zImage
