@@ -99,11 +99,19 @@ jobs:
           ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
           ./scripts/config --set-val CONFIG_QCOM_WDT y
           # 大字号：内建 Terminus 16x32 字体，配合 pmos.conf 的 fbcon=font:TER16x32（1080x2340 下约 67x73 字符，双击 8x16）
-          ./scripts/config --set-val CONFIG_FONTS y
-          ./scripts/config --set-val CONFIG_FONT_TER16x32 y
+          # 注意：scripts/config 默认会把符号名转大写（FONT_TER16x32 -> FONT_TER16X32），
+          # Kconfig 里没有该大写符号会被 olddefconfig 丢弃，必须加 --keep-case。
+          ./scripts/config --keep-case --enable CONFIG_FONTS
+          ./scripts/config --keep-case --enable CONFIG_FONT_TER16x32
+          echo "--- font config before olddefconfig ---"
+          grep -nE 'CONFIG_FONT|CONFIG_FONTS|CONFIG_FRAMEBUFFER_CONSOLE' .config || true
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          echo "--- font config after olddefconfig ---"
+          grep -nE 'CONFIG_FONT|CONFIG_FONTS|CONFIG_FRAMEBUFFER_CONSOLE' .config || true
           grep -qx 'CONFIG_QCOM_WDT=y' .config \
             || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
+          grep -qx 'CONFIG_FONTS=y' .config \
+            || { echo "::error::CONFIG_FONTS 未启用（应为 y）"; exit 1; }
           grep -qx 'CONFIG_FONT_TER16x32=y' .config \
             || { echo "::error::CONFIG_FONT_TER16x32 未启用（应为 y）"; exit 1; }
           grep -qx 'CONFIG_WATCHDOG=y' .config && grep -qx 'CONFIG_WATCHDOG_CORE=y' .config \

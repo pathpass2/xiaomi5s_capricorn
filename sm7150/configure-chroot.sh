@@ -60,6 +60,15 @@ apt_install_retry \
   libevdev2 libinput10 libxkbcommon0 \
   build-essential git pkg-config libudev-dev
 
+# 控制台字体：在 console-setup 自带 Lat15-VGA32x16 基础上追加 256 个 Braille
+# 盲文字形（U+2800-28FF）。fastfetch 的 ASCII 图就是盲文点阵，原字体没有这些
+# 字形会显示乱码；覆盖同名文件后 setupcon/console-font.service 无需改配置即可生效。
+echo "=========== 控制台字体（VGA 16x32 + Braille 盲文点阵）==========="
+mkdir -p /usr/share/consolefonts
+cp -f /tmp/consolefonts/Lat15-VGA32x16.psf.gz /usr/share/consolefonts/Lat15-VGA32x16.psf.gz
+[ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
+  || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 未铺入（大小异常）"; exit 1; }
+
 echo "=========== Docker（同 mi5s：阿里云 docker-ce 源）==========="
 apt-get remove -y docker docker-engine docker-ce docker.io containerd runc || true
 curl -fsSL https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/docker.gpg
@@ -387,9 +396,13 @@ for f in /etc/motd \
          /etc/systemd/system/quiet-console.service \
          /etc/systemd/system/console-font.service \
          /etc/default/console-setup \
+         /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
+         /etc/profile.d/zz-console-locale.sh \
          /usr/local/src/kb-toggle.c /etc/sysctl.d/99-quiet-console.conf; do
   [ -s "$f" ] || { echo "::error::收尾配置缺失或为空 $f"; exit 1; }
 done
+[ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
+  || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
 for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done
@@ -397,6 +410,8 @@ done
 for home in /root "/home/$USER_NAME"; do
   [ -s "$home/.config/fastfetch/config.jsonc" ] || { echo "::error::缺 fastfetch config ($home)"; exit 1; }
   [ -s "$home/.config/fastfetch/ascii/ascii_1.txt" ] || { echo "::error::ascii_1.txt 为空 ($home)"; exit 1; }
+  grep -q '"position": "left"' "$home/.config/fastfetch/config.jsonc" \
+    || { echo "::error::fastfetch config 未设 logo 左置 ($home)"; exit 1; }
 done
 grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 未加 fastfetch"; exit 1; }
 grep -q fastfetch /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
