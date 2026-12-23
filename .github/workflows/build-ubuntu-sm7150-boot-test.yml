@@ -30,7 +30,7 @@ env:
   TZ: Asia/Shanghai
   CROSS_COMPILE: aarch64-none-linux-gnu-   # ARM GNU 14.2（GITHUB_PATH 里）
   RELEASE_TAG: sm7150-boot-test
-  BASE_RELEASE: ubuntu-sm7150-davinci
+  BASE_RELEASE: sm7150-boot-base   # 独立保存的 boot FAT 底包（visionox/samsung），不受 ubuntu-sm7150-davinci release 清理影响
 
 jobs:
   build:
