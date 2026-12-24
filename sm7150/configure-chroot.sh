@@ -346,6 +346,8 @@ printf 'kernel.printk = 3 4 1 7\n' > /etc/sysctl.d/99-quiet-console.conf
 test -f /usr/local/src/kb-toggle.c || { echo "::error::缺 kb-toggle.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/kb-toggle /usr/local/src/kb-toggle.c
 chmod 755 /usr/local/bin/kb-toggle
+chmod 755 /usr/local/bin/screenctl
+chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/bin/buffyboard
 # --- 首次启动扩容：只对根分区 resize2fs，绝不重新分区 ---
 # sm7150 分区表是高通整盘布局，根分区 /dev/sda32 的边界绝对不能动；
