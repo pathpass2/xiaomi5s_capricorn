@@ -157,7 +157,8 @@ jobs:
           test -f drivers/gpu/drm/panel/panel-tianma-nt36672c.c
           test -f drivers/gpu/drm/panel/panel-samsung-ams667yr01.c
           test -f drivers/input/touchscreen/goodix_gtx8.c
-          test -f drivers/input/touchscreen/nt36xxx.c
+          test -f drivers/input/touchscreen/nt36xxx_core.c
+          test -f drivers/input/touchscreen/nt36xxx_spi.c
           test -f drivers/input/misc/aw8695-haptics.c
           test -f sound/soc/codecs/tfa9872.c
           test -f drivers/media/i2c/s5k3l6xx.c
