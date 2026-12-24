@@ -291,9 +291,8 @@ jobs:
                 cp /tmp/fastfetch/ascii/ascii_1.txt \"\$home/.config/fastfetch/ascii/ascii_1.txt\"
                 chown -R root:root \"\$home/.config/fastfetch\"
               done
-              for rc in /etc/profile /etc/bash.bashrc; do
-                grep -q fastfetch \"\$rc\" 2>/dev/null || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> \"\$rc\"
-              done
+              sed -i '/fastfetch/d' /etc/profile /etc/bash.bashrc 2>/dev/null || true
+              echo '[ -x /usr/bin/fastfetch ] && [ -t 0 ] && fastfetch' >> /etc/bash.bashrc
             "
 
             # 断言设备端工具就位

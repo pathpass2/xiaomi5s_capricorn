@@ -301,8 +301,10 @@ for home in /root "/home/$USER_NAME"; do
   cp /tmp/fastfetch/ascii/ascii_1.txt "$home/.config/fastfetch/ascii/ascii_1.txt"
   chown -R root:root "$home/.config/fastfetch"
 done
-grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
-grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
+# 只在交互式 bash 输出一次 fastfetch：login shell 会先读 /etc/profile 再读
+# /etc/bash.bashrc，两处都写会导致开机/新开终端输出两次。
+sed -i '/fastfetch/d' /etc/profile /etc/bash.bashrc 2>/dev/null || true
+echo '[ -x /usr/bin/fastfetch ] && [ -t 0 ] && fastfetch' >> /etc/bash.bashrc
 
 echo "=========== adbd（TypeC 连电脑 adb 控制）==========="
 # 用 Ubuntu 自带 adbd 包：它自带 /usr/lib/systemd/system/adbd.service 与

@@ -80,6 +80,12 @@
             "keyColor": "cyan"
         },
         {
+            "type": "command",
+            "key": "GPU     ",
+            "keyColor": "cyan",
+            "text": "g=$(grep -aoE 'qcom,adreno-[0-9]+|arm,mali-[A-Za-z0-9]+' /sys/firmware/devicetree/base/soc@0/gpu@*/compatible 2>/dev/null | head -1); case \"$g\" in qcom,adreno-*) echo \"Qualcomm Adreno ${g#qcom,adreno-}\";; arm,mali-*) echo \"ARM Mali-${g#arm,mali-}\";; esac"
+        },
+        {
             "type": "memory",
             "key": "RAM     ",
             "keyColor": "green"

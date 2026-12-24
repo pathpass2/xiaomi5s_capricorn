@@ -373,8 +373,10 @@ for home in /root "/home/$USER_NAME"; do
   cp /tmp/fastfetch/ascii/ascii_1.txt "$home/.config/fastfetch/ascii/ascii_1.txt"
   chown -R root:root "$home/.config/fastfetch"
 done
-grep -q fastfetch /etc/profile || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/profile
-grep -q fastfetch /etc/bash.bashrc || echo '[ -x /usr/bin/fastfetch ] && fastfetch' >> /etc/bash.bashrc
+# 只在交互式 bash 输出一次 fastfetch：login shell 会先读 /etc/profile 再读
+# /etc/bash.bashrc，两处都写会导致开机/新开终端输出两次。
+sed -i '/fastfetch/d' /etc/profile /etc/bash.bashrc 2>/dev/null || true
+echo '[ -x /usr/bin/fastfetch ] && [ -t 0 ] && fastfetch' >> /etc/bash.bashrc
 echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
 
 # 静默 console（ADSP crash 刷屏）+ mi5s 字号（VGA 16x32）的 service
@@ -413,8 +415,9 @@ for home in /root "/home/$USER_NAME"; do
   grep -q '"position": "left"' "$home/.config/fastfetch/config.jsonc" \
     || { echo "::error::fastfetch config 未设 logo 左置 ($home)"; exit 1; }
 done
-grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 未加 fastfetch"; exit 1; }
-grep -q fastfetch /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
+! grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 仍有 fastfetch（会重复输出）"; exit 1; }
+grep -q 'fastfetch' /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
+[ "$(grep -c fastfetch /etc/bash.bashrc)" -eq 1 ] || { echo "::error::fastfetch 调用超过一次"; exit 1; }
 # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
 for f in /lib/firmware/qcom/sm7150/xiaomi/davinci/adsp.mbn \
          /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin.zst \
