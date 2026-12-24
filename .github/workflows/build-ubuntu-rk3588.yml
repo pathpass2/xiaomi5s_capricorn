@@ -751,6 +751,40 @@ jobs:
               initrd.img-${KVER} uInitrd-${KVER} )
           # 中间产物不上传
           rm -f "$OUT"/rootfs-*.img "$OUT"/initrd-*.img "$OUT"/bootfs-*.img
+          # 根据 rootfs 版本生成 RKDevTool「下载镜像」配置 ubuntu.cfg（二进制 ConfigFile 格式，同 update release）
+          # 主线 U-Boot 整盘是 GPT raw 镜像：Loader 行初始化下载模式，镜像行地址 0 + 勾「强制按地址写」整盘裸写
+          case "${{ inputs.rootfs_versions }}" in
+            24.04+26.04) VERS="24.04 26.04" ;;
+            24.04) VERS="24.04" ;;
+            26.04) VERS="26.04" ;;
+            *) echo "::error::unsupported rootfs_versions"; exit 1 ;;
+          esac
+          python3 - "$OUT" $VERS <<'PY'
+          import os, struct, sys, time
+          out, vers = sys.argv[1], sys.argv[2:]
+          bs = chr(92)
+          prefix = 'D:' + bs + 'rk3588' + bs + 'mainline' + bs
+          def enc(text, nchars):
+              b = text.encode('utf-16-le')
+              assert len(b) < nchars * 2, text
+              return b + bytes(nchars * 2 - len(b))
+          rows = [('Loader', prefix + 'MiniLoaderAll.bin', 0, 1)]
+          for v in vers:
+              rows.append(('3588-ubuntu' + v, prefix + '3588-ubuntu' + v + '.img', 0, 1 if len(vers) == 1 else 0))
+          now = time.localtime()
+          syst = (now.tm_year, now.tm_mon, (now.tm_wday + 1) % 7 + 1, now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec, 0)
+          blob = bytearray(b'CFG' + bytes([0]) + struct.pack('<H', 29) + struct.pack('<8H', *syst)
+                           + bytes([len(rows)]) + struct.pack('<I', 29) + struct.pack('<H', 610))
+          for name, path, addr, enabled in rows:
+              rec = (struct.pack('<H', 610) + enc(name, 40) + enc(path, 255) + bytes([0, 0xb6])
+                     + struct.pack('<IIII', 0x00ec028a, 0, addr, enabled))
+              assert len(rec) == 610
+              blob += rec
+          assert len(blob) == 29 + 610 * len(rows)
+          open(os.path.join(out, 'ubuntu.cfg'), 'wb').write(blob)
+          print('ubuntu.cfg rows:', [(r[0], r[1], r[2], r[3]) for r in rows])
+          PY
+          test -s "$OUT/ubuntu.cfg"
           cat > "$OUT/README.txt" <<EOF
           Ubuntu Server (24.04 + 26.04) 完整镜像 — RK3588 EVB4-LP4-V10
           内核: pathpass2/linux $KVER (rk3588_defconfig)
@@ -772,8 +806,11 @@ jobs:
               rkdeveloptool db MiniLoaderAll.bin
               rkdeveloptool wl 0 3588-ubuntu24.04.img      # 或 26.04
               rkdeveloptool rd
-            Windows: 瑞芯微 upgrade_tool → Loader 模式 → 整盘烧录合并后的 img
+            Windows(RKDevTool): 下载镜像页右键「导入配置」选 ubuntu.cfg；把 ubuntu.cfg、MiniLoaderAll.bin、
+              解压后的 3588-ubuntu24.04.img / 3588-ubuntu26.04.img 放同一文件夹（如 D:\rk3588\mainline\），
+              若路径对不上右键「路径转换」选该文件夹，勾「强制按地址写」，只勾选要刷的版本行（Loader 默认勾选），点「执行」
 
+          ubuntu.cfg : RKDevTool「下载镜像」配置文件（Loader=MiniLoaderAll.bin@0，3588-ubuntu24.04/26.04.img@0 整盘裸写，默认按需勾选）
           rk3588-evb4-lpddr4-v10-boot-$KVER.img : 参考 workflow 的 Rockchip boot.img（rkdeveloptool wl 单独刷 boot 分区）
           armbian_boot-$KVER.tar.gz : 参考 workflow 的 armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd）
           MiniLoaderAll.bin : 瑞芯微 Loader 模式初始化镜像（单独提供）
@@ -830,11 +867,14 @@ jobs:
             - `rk3588-evb4-lpddr4-v10-boot-${{ env.KVER }}.img`：参考 `rk3588-evb4-lpddr4-v10.yml` 的 Rockchip boot.img
             - `armbian_boot-${{ env.KVER }}.tar.gz`：参考 workflow 的 armbian boot 文件（vmlinuz/System.map/config/initrd.img/uInitrd）
             - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像
+            - `ubuntu.cfg`：RKDevTool「下载镜像」配置文件（Loader=MiniLoaderAll.bin@0；`3588-ubuntu24.04.img` / `3588-ubuntu26.04.img` 地址 0 整盘裸写，多版本时默认不勾选，按需勾选其一）
             - `README.txt`：合并与整盘刷机说明
 
             **解压镜像**（如资产名带 `.part*` 后缀，说明压缩包仍超 GitHub 单文件 2GiB 限制被分卷）：`unzip 3588-ubuntu24.04.img.zip`；分卷则先 `cat 3588-ubuntu24.04.img.zip.part* > 3588-ubuntu24.04.img.zip && unzip 3588-ubuntu24.04.img.zip`
 
             **整盘烧录**：`rkdeveloptool db MiniLoaderAll.bin` → `rkdeveloptool wl 0 3588-ubuntu24.04.img` → `rkdeveloptool rd`
+
+            **Windows RKDevTool 导入配置整盘刷写（ubuntu.cfg）**：把 `ubuntu.cfg`、`MiniLoaderAll.bin` 与解压后的 `3588-ubuntu24.04.img` / `3588-ubuntu26.04.img` 放在同一文件夹（如 `D:\rk3588\mainline\`）；RKDevTool「下载镜像」页右键「导入配置」选 `ubuntu.cfg`，路径对不上时右键「路径转换」选该文件夹，勾选「强制按地址写」，只勾选要刷的版本行（Loader 已默认勾选），点「执行」。
 
             GPT 布局：前 16MiB 裸写 bootloader（idbloader + u-boot.itb）→ 分区 1 `BOOT`（ext4 256MiB，armbian 风格版本化文件 vmlinuz-$KVER/uInitrd-$KVER/dtb-$KVER/config-$KVER/System.map-$KVER + Image/uInitrd/dtb 软链 + boot.bmp/boot-desktop.png + boot.scr/armbianEnv.txt）→ 分区 2 `ROOTFS`（ext4，按实际 rootfs 大小 + 1GiB 余量，首次启动自动扩容）。
           RELBODY
