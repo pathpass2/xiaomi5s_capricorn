@@ -36,7 +36,7 @@
             "type": "command",
             "key": "Model   ",
             "keyColor": "magenta",
-            "text": "tr -d '\\0' < /proc/device-tree/model"
+            "text": "for f in /proc/device-tree/model /sys/firmware/devicetree/base/model /sys/class/dmi/id/product_name; do\n  [ -r \"$f\" ] && { tr -d '\\0' < \"$f\"; echo; exit; }\ndone\nuname -m"
         },
         {
             "type": "custom",
@@ -52,7 +52,7 @@
             "type": "command",
             "key": "OS      ",
             "keyColor": "magenta",
-            "text": "awk -F= '/^(ID|VERSION_ID)=/{gsub(/\"/,\"\",$2); v[$1]=$2} END{print v[\"ID\"]\"-\"v[\"VERSION_ID\"]}' /etc/os-release"
+            "text": "[ -r /etc/os-release ] && . /etc/os-release\necho \"${ID:-$(uname -s)}${VERSION_ID:+-$VERSION_ID}\""
         },
         {
             "type": "display",
@@ -85,7 +85,7 @@
             "type": "command",
             "key": "GPU     ",
             "keyColor": "cyan",
-            "text": "g=$(grep -ahoE 'qcom,adreno-[0-9]+|arm,mali-[A-Za-z0-9-]+' /proc/device-tree/soc@0/gpu@*/compatible /proc/device-tree/gpu@*/compatible 2>/dev/null | head -1); case \"$g\" in qcom,adreno-*) echo \"Qualcomm Adreno ${g#qcom,adreno-}\";; arm,mali-valhall-csf) echo \"ARM Mali-G610\";; arm,mali-*) echo \"ARM Mali-${g#arm,mali-}\";; esac"
+            "text": "c=$(grep -arhoE 'qcom,adreno-[0-9]+(\\.[0-9]+)?|arm,mali-[a-z0-9-]+' /proc/device-tree 2>/dev/null | head -1)\ncase \"$c\" in\n  qcom,adreno-*) echo \"Qualcomm Adreno $(printf '%s' \"${c#qcom,adreno-}\" | cut -d. -f1)\";;\n  arm,mali-*)\n    a=${c#arm,mali-}\n    s=$(grep -arhoE '[a-z0-9]+,[a-z0-9]+-mali' /proc/device-tree 2>/dev/null | head -1)\n    s=${s#*,}; s=${s%-mali}\n    [ -n \"$s\" ] && echo \"ARM Mali ($s, $a)\" || echo \"ARM Mali $a\";;\n  *) echo \"$c\";;\nesac"
         },
         {
             "type": "memory",
