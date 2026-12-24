@@ -353,6 +353,9 @@ chmod 755 /usr/local/bin/fb-restore
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/bin/buffyboard
+# 息屏/假亮时按音量下要先真正点亮屏幕（screenctl on，含 fb-restore）再画键盘
+grep -q '^ExecStartPre=-/usr/local/bin/screenctl wake$' /etc/systemd/system/buffyboard.service \
+  || { echo "::error::buffyboard.service 缺 ExecStartPre screenctl wake"; exit 1; }
 # --- 首次启动扩容：只对根分区 resize2fs，绝不重新分区 ---
 # sm7150 分区表是高通整盘布局，根分区 /dev/sda32 的边界绝对不能动；
 # rootfs 镜像做成 5G，刷入后文件系统仍是 5G，这里只把文件系统撑满分区。

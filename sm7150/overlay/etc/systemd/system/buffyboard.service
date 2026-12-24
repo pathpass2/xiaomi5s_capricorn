@@ -12,6 +12,9 @@ ConditionPathExists=/dev/uinput
 
 [Service]
 Type=simple
+# 息屏/假亮（VT unblank 不带 fb-restore）时按音量下：先把屏幕真正点亮再画键盘，
+# 否则 buffyboard 画在物理黑屏上，表现为「闪一下就没了」。已亮时此步为空操作。
+ExecStartPre=-/usr/local/bin/screenctl wake
 ExecStart=/usr/bin/buffyboard
 Restart=on-failure
 RestartSec=2

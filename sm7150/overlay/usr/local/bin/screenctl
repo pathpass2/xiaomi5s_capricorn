@@ -35,6 +35,7 @@ set -u
 
 BLANK=/sys/class/graphics/fb0/blank
 SAVED=/run/screenctl.brightness
+STATE=/run/screenctl.state
 CURSOR_BLINK=/sys/class/graphics/fbcon/cursor_blink
 
 # fbcon 对应的 vtcon 编号不固定，按名字找（仅用于 status 展示）
@@ -64,6 +65,7 @@ screen_off() {
     [ -w "$CURSOR_BLINK" ] && echo 0 > "$CURSOR_BLINK" 2>/dev/null
     # 直接写 4：fbcon 会把它归一到 1（NORMAL），DRM 仍 DPMS Off + 背光 bl_power=4
     echo 4 > "$BLANK"
+    echo off > "$STATE"
 }
 
 screen_on() {
@@ -86,14 +88,38 @@ screen_on() {
         fi
         echo "$want" > "$BL/brightness"
     fi
+    echo on > "$STATE"
+}
+
+# ── 为什么用 /run/screenctl.state 而不是只看 fb0/blank ──────
+# 息屏时按任意键（电源键/音量键），VT 的键盘 notifier 会先调
+# do_unblank_screen() 把 fb0/blank 从 1 改成 0（DPMS ON）。但这条路径不带
+# fb-restore，7.4 的 msm DPU encoder 不会真正重新使能（物理屏仍黑，只报
+# "encoder is disabled"），于是 kb-toggle 再跑 `screenctl toggle` 时读到
+# blank=0 误判"已亮屏"，直接又关屏 —— 表现为按键点亮瞬间又黑。
+# 所以真实亮灭状态单独记在 STATE：toggle 以 STATE 为准（无记录时才看 blank），
+# off 状态下按键唤醒会走 screen_on（含 fb-restore 完整 modeset）。
+read -r cur < "$BLANK"
+state=""
+[ -r "$STATE" ] && read -r state < "$STATE"
+
+# 屏幕是否处于「已关屏」状态：只看 STATE（开机默认亮屏，无记录按 on 处理）。
+# 不能用 blank 兜底：息屏后按任意键，VT notifier 会在 screenctl 运行前就把
+# blank 改成 0，读 blank 会把「刚被假亮」误判成 on。
+is_off() {
+    [ "$state" = off ]
 }
 
 case "${1:-toggle}" in
 on)     screen_on;  echo "screen on" ;;
 off)    screen_off; echo "screen off (panel powered down)" ;;
-toggle) if [ "$cur" = 0 ]; then screen_off; echo "screen off"; else screen_on; echo "screen on"; fi ;;
+wake)
+    if is_off; then screen_on; echo "screen on"; else echo "screen already on"; fi ;;
+toggle)
+    if is_off; then screen_on; echo "screen on"; else screen_off; echo "screen off"; fi ;;
 status)
     printf 'blank:      %s (%s)\n' "$cur" "$([ "$cur" = 0 ] && echo on || echo off)"
+    printf 'state:      %s\n' "${state:-(无记录)}"
     printf 'dpms:       %s\n' "$(cat /sys/class/drm/card0-DSI-1/dpms 2>/dev/null)"
     [ -n "$BL" ] && printf 'brightness: %s / %s\n' "$(cat $BL/brightness)" "$(cat $BL/max_brightness)"
     [ -r "$SAVED" ] && printf 'saved bl:   %s\n' "$(cat "$SAVED")"
