@@ -1,0 +1,14 @@
+[Unit]
+Description=Power key daemon (short press screen toggle, long press >=3s poweroff)
+After=systemd-udevd.service local-fs.target
+ConditionPathExists=/usr/local/bin/power-key
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/power-key
+Restart=on-failure
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target

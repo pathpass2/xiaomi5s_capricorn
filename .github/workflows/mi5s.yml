@@ -298,10 +298,14 @@ jobs:
             # 断言设备端工具就位
             for f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard \
                      /usr/local/sbin/grow-rootfs /etc/systemd/system/hkdm.service \
+                     /usr/local/bin/power-key /etc/systemd/system/power-key.service \
+                     /etc/chrony/chrony.conf /etc/systemd/system/multi-user.target.wants/power-key.service \
                      /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf; do
               [ -e "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
             done
-            sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager hkdm grow-rootfs 2>/dev/null || true
+            grep -q 'ntp.aliyun.com' "$MNT/etc/chrony/chrony.conf" \
+              || { echo "::error::mi5s chrony 未配置阿里云 NTP"; exit 1; }
+            sudo chroot "$MNT" systemctl is-enabled ssh NetworkManager chrony hkdm power-key grow-rootfs 2>/dev/null || true
 
             # boot.img（abootimg 模板 mi5s/boot.img；内核相同，各版本各打一份，同名覆盖）
             # 注意：root.img 在 workflow CWD（qemu-img create root.img 相对路径），全用绝对路径

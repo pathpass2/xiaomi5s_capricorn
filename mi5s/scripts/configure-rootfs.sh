@@ -109,7 +109,7 @@ apt_install_retry \
     network-manager wpasupplicant wireless-regdb rfkill iw \
     bluez bluez-tools bluetooth pciutils \
     libpam-systemd zip unzip bzip2 \
-    systemd-timesyncd device-tree-compiler \
+    chrony device-tree-compiler \
     htop kmod usbutils i2c-tools fdisk \
     make gcc zram-tools git \
     libevdev2 libinput10 libxkbcommon0 \
@@ -209,8 +209,25 @@ grep -q "127.0.1.1" /etc/hosts || echo "127.0.1.1 ${USERNAME} xiaomi5s" >> /etc/
 # ---------------------------------------------------------------------------
 echo "=============== 时区 ==============="
 # ---------------------------------------------------------------------------
+# 时区 + 阿里云 NTP：chrony 替换 systemd-timesyncd，开机联网后自动校准（makestep 立即纠正偏差）
 ln -sf "/usr/share/zoneinfo/${TIMEZONE}" /etc/localtime
 echo "${TIMEZONE}" > /etc/timezone
+mkdir -p /etc/chrony
+cat > /etc/chrony/chrony.conf <<'CHRONY'
+# 阿里云 NTP（Asia/Shanghai）
+server ntp.aliyun.com iburst
+server ntp1.aliyun.com iburst
+server ntp2.aliyun.com iburst
+server ntp3.aliyun.com iburst
+server ntp4.aliyun.com iburst
+
+driftfile /var/lib/chrony/chrony.drift
+logdir /var/log/chrony
+rtcsync
+makestep 1 3
+CHRONY
+[ -s /etc/chrony/chrony.conf ] || { echo "::error::chrony.conf 写入失败"; exit 1; }
+grep -q 'ntp.aliyun.com' /etc/chrony/chrony.conf || { echo "::error::chrony 未配置阿里云 NTP"; exit 1; }
 
 # ---------------------------------------------------------------------------
 echo "=============== 网络与 USB 网卡配置 ==============="
@@ -256,6 +273,11 @@ for f in /usr/bin/power.sh /usr/bin/hkdm /usr/bin/buffyboard /usr/local/sbin/gro
         echo "警告：$f 不存在" >&2
     fi
 done
+# 电源键守护：源码随 overlay 铺入 /usr/local/src/power-key.c，在 chroot 内编译
+if [ -f /usr/local/src/power-key.c ]; then
+    gcc -O2 -Wall -o /usr/local/bin/power-key /usr/local/src/power-key.c
+    chmod 755 /usr/local/bin/power-key
+fi
 [ -d /etc/hkdm ] && chmod -R a+rX /etc/hkdm
 
 # ---------------------------------------------------------------------------
@@ -263,7 +285,8 @@ echo "=============== systemd 服务 ==============="
 # ---------------------------------------------------------------------------
 systemctl enable ssh
 systemctl enable NetworkManager
-systemctl enable systemd-timesyncd
+systemctl disable systemd-timesyncd 2>/dev/null || true
+systemctl enable chrony
 systemctl enable getty@tty1.service
 systemctl enable serial-getty@ttyGS0.service
 systemctl enable docker
@@ -286,6 +309,7 @@ chmod 755 /usr/local/libexec/*
 chmod 755 /usr/local/sbin/*
 
 systemctl enable console-keys.service
+[ -x /usr/local/bin/power-key ] && systemctl enable power-key.service
 
 if [ -x /usr/bin/hkdm ]; then
     systemctl enable hkdm.service

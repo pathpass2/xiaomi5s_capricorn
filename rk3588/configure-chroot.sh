@@ -50,7 +50,7 @@ apt_install_retry \
   bluez bluez-tools bluetooth \
   linux-base kmod initramfs-tools \
   usbutils i2c-tools ethtool net-tools iputils-ping pciutils \
-  systemd-timesyncd htop fdisk \
+  chrony htop fdisk \
   lrzsz device-tree-compiler \
   libpam-systemd zip unzip bzip2 busybox ncurses-term \
   libinih1 language-pack-zh-hans apt-transport-https software-properties-common \
@@ -199,8 +199,24 @@ network:
       dhcp6: true
 NP
 chmod 600 /etc/netplan/00-ethernet.yaml
+# 时区 + 阿里云 NTP：chrony 替换 systemd-timesyncd，开机联网后自动校准（makestep 立即纠正偏差）
 ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
 echo Asia/Shanghai > /etc/timezone
+cat > /etc/chrony/chrony.conf <<'CHRONY'
+# 阿里云 NTP（Asia/Shanghai）
+server ntp.aliyun.com iburst
+server ntp1.aliyun.com iburst
+server ntp2.aliyun.com iburst
+server ntp3.aliyun.com iburst
+server ntp4.aliyun.com iburst
+
+driftfile /var/lib/chrony/chrony.drift
+logdir /var/log/chrony
+rtcsync
+makestep 1 3
+CHRONY
+[ -s /etc/chrony/chrony.conf ] || { echo "::error::chrony.conf 写入失败"; exit 1; }
+grep -q 'ntp.aliyun.com' /etc/chrony/chrony.conf || { echo "::error::chrony 未配置阿里云 NTP"; exit 1; }
 for loc in zh_CN.UTF-8 en_US.UTF-8; do
   grep -q "^$loc" /etc/locale.gen || echo "$loc UTF-8" >> /etc/locale.gen
 done
@@ -262,7 +278,8 @@ WantedBy=multi-user.target
 GSVC
 
 echo "=========== 开机自启 ==========="
-systemctl enable ssh NetworkManager systemd-timesyncd bluetooth.service grow-rootfs.service console-font.service
+systemctl disable systemd-timesyncd 2>/dev/null || true
+systemctl enable ssh NetworkManager chrony bluetooth.service grow-rootfs.service console-font.service
 for s in bootmac@bluetooth.service; do
   systemctl enable "$s" 2>/dev/null || true
 done

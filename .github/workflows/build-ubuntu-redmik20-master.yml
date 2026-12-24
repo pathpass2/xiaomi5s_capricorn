@@ -310,11 +310,13 @@ jobs:
           cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
-          # 12-24 实机验证：console=tty0 放最后（/dev/console 落在屏幕，systemd [ OK ] 启动日志
-          # 才会输出到 tty1 屏幕），同时保留 console=ttyGS0 让内核日志和 serial-getty@ttyGS0
-          # 在 COM15 正常工作；loglevel=4 保留 WARNING/ERR、去掉 splash、net.ifnames=0、rootwait。
-          sed -i -E "s|^options .*|options console=ttyMSM0,115200n8 console=ttyGS0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait|" "$BUILD/boot/loader/entries/pmos.conf"
-          grep -qx "options console=ttyMSM0,115200n8 console=ttyGS0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" "$BUILD/boot/loader/entries/pmos.conf"
+          # console=tty0 放最后：/dev/console 落在屏幕，systemd [ OK ] 输出到 tty1。
+          # 不再把 ttyGS0 列为内核 console：否则 arm-smmu/DSI/adreno 等 pr_err 会直接灌到
+          # COM15 串口与登录 shell 交错（乱码）；COM15 的 root 自动登录由
+          # serial-getty@ttyGS0.service 显式 enable 提供，不受影响。
+          # loglevel=4 保留 WARNING/ERR、去掉 splash、net.ifnames=0、rootwait。
+          sed -i -E "s|^options .*|options console=ttyMSM0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait|" "$BUILD/boot/loader/entries/pmos.conf"
+          grep -qx "options console=ttyMSM0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
           BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
           rm -rf "$BUILD_S"
@@ -402,7 +404,8 @@ jobs:
             # overlay 来自 runner checkout，owner 是 runner(1001)：systemd 忽略非 root 拥有的 unit
             # （实测设备上 grow-rootfs/quiet-console 等 .service owner 1001:1001 被当作 masked），必须 chown 回 root
             sudo chown -R 0:0 "$MNT/etc/default" "$MNT/etc/modules-load.d" "$MNT/etc/systemd/system" \
-              "$MNT/etc/profile.d" "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src"
+              "$MNT/etc/systemd/logind.conf.d" "$MNT/etc/profile.d" "$MNT/etc/console-keys.kmap" \
+              "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src" "$MNT/usr/local/bin" "$MNT/usr/local/sbin"
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
             sudo mkdir -p "$MNT/tmp/modules/lib/modules" "$MNT/tmp/fwusr" "$MNT/tmp/debs"
@@ -432,12 +435,14 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
-            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service 2>/dev/null \
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service console-keys.service 2>/dev/null \
               || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font enable 失败"; exit 1; }
             # wants 下是绝对路径软链（-> /etc/systemd/system/*.service），test -e 会跟随软链
             # 按 runner 宿主根目录解析（宿主无该文件）而误报失败；test -L 只校验软链本身。
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
               || { echo "::error::kb-toggle.service 未 enable"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/console-keys.service" \
+              || { echo "::error::console-keys.service 未 enable"; exit 1; }
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/grow-rootfs.service" \
               || { echo "::error::grow-rootfs.service 未 enable"; exit 1; }
             sudo test -L "$MNT/etc/systemd/system/sysinit.target.wants/quiet-console.service" \
@@ -448,12 +453,17 @@ jobs:
             for f in "$MNT/usr/bin/fastfetch" "$MNT/root/.config/fastfetch/ascii/ascii_1.txt" \
                      "$MNT/usr/local/sbin/grow-rootfs.sh" "$MNT/etc/systemd/system/grow-rootfs.service" \
                      "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
-                     "$MNT/etc/motd" "$MNT/usr/local/bin/kb-toggle"; do
+                     "$MNT/usr/local/bin/kb-toggle" "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" \
+                     "$MNT/etc/console-keys.kmap" "$MNT/etc/systemd/system/console-keys.service" \
+                     "$MNT/etc/systemd/logind.conf.d/10-powerkey.conf" \
+                     "$MNT/etc/chrony/chrony.conf" "$MNT/etc/motd"; do
               sudo test -s "$f" || { echo "::error::空文件或缺失 $f"; exit 1; }
             done
             for f in "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
                      "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
-                     "$MNT/etc/systemd/system/buffyboard.service"; do
+                     "$MNT/etc/systemd/system/buffyboard.service" "$MNT/etc/systemd/system/console-keys.service" \
+                     "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" "$MNT/etc/console-keys.kmap" \
+                     "$MNT/etc/systemd/logind.conf.d/10-powerkey.conf"; do
               sudo test "$(stat -c%u "$f")" = 0 || { echo "::error::$f 非 root 拥有，systemd 会忽略"; exit 1; }
             done
             # initramfs 拷进 boot staging（runner 侧：chroot 内无 $MNT/$BOOT_BUILD 变量）
@@ -527,7 +537,7 @@ jobs:
             # initrd 行 + initramfs 文件必须存在（参考 workflow 同款）
             sudo grep -q "^initrd" /tmp/bootverify/loader/entries/pmos.conf               || { echo "::error::pmos.conf 缺 initrd 行"; exit 1; }
             # 断言实机验证 cmdline（tty0 最后 + loglevel=4 + 无 splash）
-            sudo grep -qx "options console=ttyMSM0,115200n8 console=ttyGS0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" \
+            sudo grep -qx "options console=ttyMSM0,115200n8 console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" \
               /tmp/bootverify/loader/entries/pmos.conf || { echo "::error::pmos.conf cmdline 与实机验证版不一致"; exit 1; }
             sudo test -f /tmp/bootverify/initramfs               || { echo "::error::boot 分区缺 initramfs 文件"; exit 1; }
             sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
