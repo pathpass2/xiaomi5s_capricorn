@@ -74,7 +74,11 @@ jobs:
           sudo -E apt-get -qq install -y libc6-dev binfmt-support qemu-user-static abootimg fakeroot simg2img img2simg mkbootimg android-sdk-libsparse-utils bison flex gcc-aarch64-linux-gnu pkg-config libdw-dev:native libelf-dev libncurses-dev libssl-dev:native libssl-dev:arm64 pahole rsync xz-utils zstd unzip git bc devscripts debhelper openssl patch zip e2fsprogs qemu-utils
           sudo -E apt-get -qq autoremove --purge
           sudo -E apt-get -qq clean
-          sudo timedatectl set-timezone "$TZ"
+          # runner 的 timedatectl(org.freedesktop.timedate1) 偶发超时，失败时直接改 /etc/localtime 兜底
+          if ! sudo timedatectl set-timezone "$TZ"; then
+            sudo ln -sf "/usr/share/zoneinfo/$TZ" /etc/localtime
+            echo "$TZ" | sudo tee /etc/timezone >/dev/null
+          fi
           sudo mkdir -p /mnt/chroot /workdir /rootfs/tmp_mkboot
           sudo chown $USER:$GROUPS /workdir /rootfs /rootfs/tmp_mkboot /mnt/chroot
           cp *.sh /rootfs/ || true
