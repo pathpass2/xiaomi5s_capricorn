@@ -305,7 +305,7 @@ jobs:
                      /usr/local/bin/power-key /etc/systemd/system/power-key.service \
                      /etc/chrony/chrony.conf /etc/systemd/system/multi-user.target.wants/power-key.service \
                      /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf; do
-              [ -e "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
+              [ -e "$MNT$f" ] || [ -L "$MNT$f" ] || { echo "::error::$f 不在镜像里"; exit 1; }
             done
             grep -q 'ntp.aliyun.com' "$MNT/etc/chrony/chrony.conf" \
               || { echo "::error::mi5s chrony 未配置阿里云 NTP"; exit 1; }
