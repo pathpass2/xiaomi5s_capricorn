@@ -422,11 +422,15 @@ done
   || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 异常"; exit 1; }
 test -L /etc/systemd/system/multi-user.target.wants/console-font.service \
   || { echo "::error::console-font.service 未 enable"; exit 1; }
-# NPU(rocket) 与显示(rockchipdrm) 模块必须保留（之前裁剪段误删过）
+# NPU(rocket) 模块必须保留（之前裁剪段误删过）
 ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko* >/dev/null 2>&1 \
   || { echo "::error::rocket NPU module missing"; exit 1; }
-ls /lib/modules/"$KVER"/kernel/drivers/gpu/drm/rockchip/rockchipdrm.ko* >/dev/null 2>&1 \
-  || { echo "::error::rockchipdrm module missing"; exit 1; }
+# 显示驱动 rockchipdrm：现为内建（CONFIG_DRM_ROCKCHIP=y，boot 阶段就要输出 HDMI fbcon/logo），
+# 兼容旧的模块形式（.ko 存在或 modules.builtin 里有）
+if ! ls /lib/modules/"$KVER"/kernel/drivers/gpu/drm/rockchip/rockchipdrm.ko* >/dev/null 2>&1 \
+   && ! grep -q 'drivers/gpu/drm/rockchip/rockchipdrm\.o' /lib/modules/"$KVER"/modules.builtin 2>/dev/null; then
+  echo "::error::rockchipdrm missing (neither module nor builtin)"; exit 1
+fi
 # build 软链必须指向 headers 路径，不能是构建机路径
 [ "$(readlink /lib/modules/"$KVER"/build)" = "/usr/src/linux-headers-$KVER" ] \
   || { echo "::error::build 软链未指向 /usr/src/linux-headers-$KVER: $(readlink /lib/modules/$KVER/build)"; exit 1; }
