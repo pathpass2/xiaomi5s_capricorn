@@ -64,13 +64,13 @@
         {
             "type": "display",
             "key": "Display ",
-            "keyColor": "light_blue",
+            "keyColor": "green",
             "format": "{width}x{height} {refresh-rate}Hz"
         },
         {
             "type": "localip",
             "key": "Local IP",
-            "keyColor": "green"
+            "keyColor": "light_blue"
         },
         {
             "type": "terminal",
@@ -97,12 +97,12 @@
         {
             "type": "memory",
             "key": "RAM     ",
-            "keyColor": "light_blue"
+            "keyColor": "green"
         },
         {
             "type": "disk",
             "key": "Disk    ",
-            "keyColor": "green",
+            "keyColor": "light_blue",
             "format": "{size-used}/{size-total} ({size-percentage})",
             "folders": [
                 "/"
