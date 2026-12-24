@@ -58,13 +58,13 @@
         {
             "type": "command",
             "key": "OS      ",
-            "keyColor": "yellow",
+            "keyColor": "green",
             "text": "[ -r /etc/os-release ] && . /etc/os-release\necho \"${ID:-$(uname -s)}${VERSION_ID:+-$VERSION_ID}\""
         },
         {
             "type": "display",
             "key": "Display ",
-            "keyColor": "green",
+            "keyColor": "yellow",
             "format": "{width}x{height} {refresh-rate}Hz"
         },
         {
@@ -91,13 +91,13 @@
         {
             "type": "command",
             "key": "GPU     ",
-            "keyColor": "yellow",
+            "keyColor": "green",
             "text": "c=$(grep -arhoE 'qcom,adreno-[0-9]+(\\.[0-9]+)?|arm,mali-[a-z0-9-]+' /proc/device-tree 2>/dev/null | head -1)\ncase \"$c\" in\n  qcom,adreno-*) echo \"Qualcomm Adreno $(printf '%s' \"${c#qcom,adreno-}\" | cut -d. -f1)\";;\n  arm,mali-*)\n    a=${c#arm,mali-}\n    s=$(grep -arhoE '[a-z0-9]+,[a-z0-9]+-mali' /proc/device-tree 2>/dev/null | head -1)\n    s=${s#*,}; s=${s%-mali}\n    [ -n \"$s\" ] && echo \"ARM Mali ($s, $a)\" || echo \"ARM Mali $a\";;\n  *) echo \"$c\";;\nesac"
         },
         {
             "type": "memory",
             "key": "RAM     ",
-            "keyColor": "green"
+            "keyColor": "yellow"
         },
         {
             "type": "disk",
