@@ -111,7 +111,7 @@ apt_install_retry \
     libpam-systemd zip unzip bzip2 \
     chrony device-tree-compiler \
     htop kmod usbutils i2c-tools fdisk \
-    make gcc zram-tools git \
+    make gcc libc6-dev zram-tools git \
     libevdev2 libinput10 libxkbcommon0 \
     initramfs-tools busybox \
     ncurses-term \
