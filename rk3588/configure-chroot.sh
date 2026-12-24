@@ -428,7 +428,7 @@ ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko* >/dev/null 2>&1 \
 # 显示驱动 rockchipdrm：现为内建（CONFIG_DRM_ROCKCHIP=y，boot 阶段就要输出 HDMI fbcon/logo），
 # 兼容旧的模块形式（.ko 存在或 modules.builtin 里有）
 if ! ls /lib/modules/"$KVER"/kernel/drivers/gpu/drm/rockchip/rockchipdrm.ko* >/dev/null 2>&1 \
-   && ! grep -q 'drivers/gpu/drm/rockchip/rockchipdrm\.o' /lib/modules/"$KVER"/modules.builtin 2>/dev/null; then
+   && ! grep -qE 'drivers/gpu/drm/rockchip/rockchipdrm\.(o|ko)' /lib/modules/"$KVER"/modules.builtin 2>/dev/null; then
   echo "::error::rockchipdrm missing (neither module nor builtin)"; exit 1
 fi
 # build 软链必须指向 headers 路径，不能是构建机路径
