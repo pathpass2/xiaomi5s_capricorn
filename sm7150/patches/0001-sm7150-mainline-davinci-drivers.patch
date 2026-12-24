@@ -1,4 +1,4 @@
-From e0c120116a16422f95f11cf38a1497075e245e3c Mon Sep 17 00:00:00 2001
+From 49c54f2d61a632f97ce5b8e62051fb3bcc6a1d02 Mon Sep 17 00:00:00 2001
 From: pathpass2 <pathpass2@163.com>
 Date: Thu, 24 Dec 2026 15:18:25 +0800
 Subject: [PATCH] sm7150: port davinci userspace drivers from
@@ -16283,7 +16283,7 @@ index 678d1cae8..12d093d59 100644
  	ret = __video_try_fmt(video, f);
  	if (ret < 0)
 diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
-index 189f4bada..19cdb588e 100644
+index 189f4bada..97c31d034 100644
 --- a/drivers/media/platform/qcom/camss/camss.c
 +++ b/drivers/media/platform/qcom/camss/camss.c
 @@ -1758,6 +1758,216 @@ static const struct camss_subdev_resources vfe_res_845[] = {
@@ -16294,8 +16294,8 @@ index 189f4bada..19cdb588e 100644
 +	/* CSIPHY0 */
 +	{
 +		.regulators = {
-+			{ .supply = "vdda-phy", .init_load_uA = 17500 },
-+			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++			{ .supply = "vdda-phy", .init_load_uA = 0 },
++			{ .supply = "vdda-pll", .init_load_uA = 0 }
 +		},
 +		.clock = { "cphy_rx_src", "csiphy0", "csiphy0_timer_src", "csiphy0_timer" },
 +		.clock_rate = { { 0 },
@@ -16313,8 +16313,8 @@ index 189f4bada..19cdb588e 100644
 +	/* CSIPHY1 */
 +	{
 +		.regulators = {
-+			{ .supply = "vdda-phy", .init_load_uA = 17500 },
-+			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++			{ .supply = "vdda-phy", .init_load_uA = 0 },
++			{ .supply = "vdda-pll", .init_load_uA = 0 }
 +		},
 +		.clock = { "csiphy1", "csiphy1_timer" },
 +		.clock_rate = { { 300000000, 384000000, 400000000 },
@@ -16330,8 +16330,8 @@ index 189f4bada..19cdb588e 100644
 +	/* CSIPHY2 */
 +	{
 +		.regulators = {
-+			{ .supply = "vdda-phy", .init_load_uA = 17500 },
-+			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++			{ .supply = "vdda-phy", .init_load_uA = 0 },
++			{ .supply = "vdda-pll", .init_load_uA = 0 }
 +		},
 +		.clock = { "csiphy2", "csiphy2_timer" },
 +		.clock_rate = { { 19200000, 300000000, 384000000, 400000000 },
@@ -16347,8 +16347,8 @@ index 189f4bada..19cdb588e 100644
 +	/* CSIPHY3 */
 +	{
 +		.regulators = {
-+			{ .supply = "vdda-phy", .init_load_uA = 17500 },
-+			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++			{ .supply = "vdda-phy", .init_load_uA = 0 },
++			{ .supply = "vdda-pll", .init_load_uA = 0 }
 +		},
 +		.clock = { "csiphy3", "csiphy3_timer_src", "csiphy3_timer", "cphy_rx_src" },
 +		.clock_rate = { { 300000000, 384000000, 400000000 },
