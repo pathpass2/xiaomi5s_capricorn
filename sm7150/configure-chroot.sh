@@ -434,10 +434,14 @@ done
 for home in /root "/home/$USER_NAME"; do
   [ -s "$home/.config/fastfetch/config.jsonc" ] || { echo "::error::缺 fastfetch config ($home)"; exit 1; }
   [ -s "$home/.config/fastfetch/ascii/ascii_1.txt" ] || { echo "::error::ascii_1.txt 为空 ($home)"; exit 1; }
-  grep -q '"type": "none"' "$home/.config/fastfetch/config.jsonc" \
-    || { echo "::error::fastfetch config 未关闭 logo ($home)"; exit 1; }
+  grep -q '"type": "file"' "$home/.config/fastfetch/config.jsonc" \
+    || { echo "::error::fastfetch config 未启用 ASCII 图 ($home)"; exit 1; }
+  grep -q '"key": "Model' "$home/.config/fastfetch/config.jsonc" \
+    || { echo "::error::fastfetch config 缺 Model 行 ($home)"; exit 1; }
   grep -q '"key": "GPU' "$home/.config/fastfetch/config.jsonc" \
     || { echo "::error::fastfetch config 缺 GPU 模块 ($home)"; exit 1; }
+  grep -q '"key": "WiFi' "$home/.config/fastfetch/config.jsonc" \
+    || { echo "::error::fastfetch config 缺 WiFi 模块 ($home)"; exit 1; }
 done
 ! grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 仍有 fastfetch（会重复输出）"; exit 1; }
 grep -q 'fastfetch' /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
