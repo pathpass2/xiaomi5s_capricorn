@@ -70,7 +70,7 @@
         {
             "type": "localip",
             "key": "Local IP",
-            "keyColor": "light_blue"
+            "keyColor": "cyan"
         },
         {
             "type": "terminal",
@@ -102,7 +102,7 @@
         {
             "type": "disk",
             "key": "Disk    ",
-            "keyColor": "light_blue",
+            "keyColor": "cyan",
             "format": "{size-used}/{size-total} ({size-percentage})",
             "folders": [
                 "/"
