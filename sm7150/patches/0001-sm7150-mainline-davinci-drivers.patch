@@ -1,6 +1,6 @@
-From c327b50110b6282e8aaa0838bbf20c7a3a51e43a Mon Sep 17 00:00:00 2001
+From 73696510116530ceb790294475c987cb518f00ed Mon Sep 17 00:00:00 2001
 From: pathpass2 <pathpass2@163.com>
-Date: Thu, 24 Dec 2026 14:14:09 +0800
+Date: Thu, 24 Dec 2026 15:18:25 +0800
 Subject: [PATCH] sm7150: port davinci userspace drivers from
  redmik20_visionox_v6.18.0 to mainline (panels, touch, haptics, tfa9872,
  s5k3l6xx, lpass pinctrl, qg, camss 7150)
@@ -50,17 +50,17 @@ Subject: [PATCH] sm7150: port davinci userspace drivers from
  drivers/media/i2c/s5k3l6xx.c                  | 1586 ++++++++++
  .../platform/qcom/camss/camss-csid-gen2.c     |    2 +
  .../media/platform/qcom/camss/camss-csid.c    |   17 +-
- .../qcom/camss/camss-csiphy-3ph-1-0.c         |  129 +
+ .../qcom/camss/camss-csiphy-3ph-1-0.c         |  130 +
  .../media/platform/qcom/camss/camss-csiphy.c  |    6 +-
  .../media/platform/qcom/camss/camss-ispif.c   |    4 +-
  .../media/platform/qcom/camss/camss-vfe-17x.c |    3 +
- drivers/media/platform/qcom/camss/camss-vfe.c |   13 +-
+ drivers/media/platform/qcom/camss/camss-vfe.c |   12 +-
  .../media/platform/qcom/camss/camss-video.c   |   14 +-
  drivers/media/platform/qcom/camss/camss.c     |  213 ++
  drivers/media/platform/qcom/camss/camss.h     |    1 +
  drivers/media/v4l2-core/v4l2-subdev.c         |    2 +-
  drivers/net/wireless/ath/ath10k/htt.h         |    4 +
- drivers/net/wireless/ath/ath10k/htt_rx.c      |   44 +-
+ drivers/net/wireless/ath/ath10k/htt_rx.c      |   45 +-
  drivers/net/wireless/ath/ath10k/mac.c         |    8 +-
  drivers/phy/qualcomm/phy-qcom-qmp-combo.c     |    4 +
  drivers/pinctrl/qcom/Kconfig                  |    9 +
@@ -74,11 +74,11 @@ Subject: [PATCH] sm7150: port davinci userspace drivers from
  drivers/video/backlight/qcom-wled.c           |    2 +-
  sound/soc/codecs/Kconfig                      |    4 +
  sound/soc/codecs/Makefile                     |    2 +
- sound/soc/codecs/aw88261.c                    |   33 +-
+ sound/soc/codecs/aw88261.c                    |   22 +-
  sound/soc/codecs/aw88261.h                    |    1 +
  sound/soc/codecs/tfa9872.c                    |  317 ++
  sound/soc/qcom/qdsp6/q6asm.c                  |    1 +
- 72 files changed, 16576 insertions(+), 36 deletions(-)
+ 72 files changed, 16568 insertions(+), 34 deletions(-)
  create mode 100644 drivers/gpu/drm/panel/panel-huaxing-nt36672c.c
  create mode 100644 drivers/gpu/drm/panel/panel-samsung-ams667yr01.c
  create mode 100644 drivers/gpu/drm/panel/panel-tianma-nt36672c.c
@@ -15924,7 +15924,7 @@ index e8ecac350..b7672c7b0 100644
  		sd = media_entity_to_v4l2_subdev(remote->entity);
  		if (sd->grp_id == TPG_GRP_ID) {
 diff --git a/drivers/media/platform/qcom/camss/camss-csiphy-3ph-1-0.c b/drivers/media/platform/qcom/camss/camss-csiphy-3ph-1-0.c
-index 638f77263..8009649cf 100644
+index 638f77263..c78fb3627 100644
 --- a/drivers/media/platform/qcom/camss/camss-csiphy-3ph-1-0.c
 +++ b/drivers/media/platform/qcom/camss/camss-csiphy-3ph-1-0.c
 @@ -7,6 +7,7 @@
@@ -16088,16 +16088,17 @@ index 638f77263..8009649cf 100644
  	case CAMSS_7280:
  	case CAMSS_8250:
  	case CAMSS_8280XP:
-@@ -1229,6 +1355,9 @@ static int csiphy_init(struct csiphy_device *csiphy)
- 	case CAMSS_6350:
+@@ -1230,6 +1356,10 @@ static int csiphy_init(struct csiphy_device *csiphy)
  		regs->lane_regs = &lane_regs_sm6350[0];
  		regs->lane_array_size = ARRAY_SIZE(lane_regs_sm6350);
+ 		break;
 +	case CAMSS_7150:
 +		regs->lane_regs = &lane_regs_sm7150[0];
 +		regs->lane_array_size = ARRAY_SIZE(lane_regs_sm7150);
- 		break;
++		break;
  	case CAMSS_7280:
  	case CAMSS_8250:
+ 		regs->lane_regs = &lane_regs_sm8250[0];
 diff --git a/drivers/media/platform/qcom/camss/camss-csiphy.c b/drivers/media/platform/qcom/camss/camss-csiphy.c
 index 59c0a9876..8ddf74bb7 100644
 --- a/drivers/media/platform/qcom/camss/camss-csiphy.c
@@ -16167,7 +16168,7 @@ index 960623604..7957b23f5 100644
  	u32 status0, status1, vfe_bus_status[VFE_LINE_NUM_MAX];
  	int i, wm;
 diff --git a/drivers/media/platform/qcom/camss/camss-vfe.c b/drivers/media/platform/qcom/camss/camss-vfe.c
-index 3225174c0..0a2d83c86 100644
+index 3225174c0..d62e8ed36 100644
 --- a/drivers/media/platform/qcom/camss/camss-vfe.c
 +++ b/drivers/media/platform/qcom/camss/camss-vfe.c
 @@ -7,6 +7,7 @@
@@ -16196,15 +16197,7 @@ index 3225174c0..0a2d83c86 100644
  	return ret;
  }
  
-@@ -1069,6 +1072,7 @@ static int vfe_check_clock_rates(struct vfe_device *vfe)
- 			rate = clk_get_rate(clock->clk);
- 			if (rate < req_rate)
- 				return -EBUSY;
-+			}
- 		}
- 	}
- 
-@@ -1863,7 +1867,7 @@ int msm_vfe_subdev_init(struct camss *camss, struct vfe_device *vfe,
+@@ -1863,7 +1866,7 @@ int msm_vfe_subdev_init(struct camss *camss, struct vfe_device *vfe,
  	}
  
  	/* Memory */
@@ -16213,7 +16206,7 @@ index 3225174c0..0a2d83c86 100644
  	vfe->base = devm_platform_ioremap_resource_byname(pdev, res->reg[0]);
  	if (IS_ERR(vfe->base)) {
  		dev_err(dev, "could not map memory\n");
-@@ -1995,8 +1999,10 @@ static int vfe_link_setup(struct media_entity *entity,
+@@ -1995,8 +1998,10 @@ static int vfe_link_setup(struct media_entity *entity,
  			  const struct media_pad *remote, u32 flags)
  {
  	if (flags & MEDIA_LNK_FL_ENABLED)
@@ -16225,7 +16218,7 @@ index 3225174c0..0a2d83c86 100644
  
  	return 0;
  }
-@@ -2040,6 +2046,7 @@ static int vfe_bpl_align_rdi(struct vfe_device *vfe)
+@@ -2040,6 +2045,7 @@ static int vfe_bpl_align_rdi(struct vfe_device *vfe)
  	switch (vfe->camss->res->version) {
  	case CAMSS_6150:
  	case CAMSS_6350:
@@ -16568,7 +16561,7 @@ index 25c6b2e2f..07c3dc088 100644
  
  struct ath10k_htt_tx_ops {
 diff --git a/drivers/net/wireless/ath/ath10k/htt_rx.c b/drivers/net/wireless/ath/ath10k/htt_rx.c
-index ab2d373b4..a989411d9 100644
+index ab2d373b4..b4f243ddc 100644
 --- a/drivers/net/wireless/ath/ath10k/htt_rx.c
 +++ b/drivers/net/wireless/ath/ath10k/htt_rx.c
 @@ -296,6 +296,8 @@ void ath10k_htt_rx_free(struct ath10k_htt *htt)
@@ -16660,7 +16653,7 @@ index ab2d373b4..a989411d9 100644
  		switch (ret) {
  		case 0:
  			/* Note: The in-order indication may report interleaved
-@@ -3339,12 +3363,16 @@ static int ath10k_htt_rx_in_ord_ind(struct ath10k *ar, struct sk_buff *skb)
+@@ -3339,12 +3363,15 @@ static int ath10k_htt_rx_in_ord_ind(struct ath10k *ar, struct sk_buff *skb)
  			ath10k_htt_rx_h_enqueue(ar, &amsdu, status);
  			break;
  		case -EAGAIN:
@@ -16673,7 +16666,7 @@ index ab2d373b4..a989411d9 100644
  			/* Should not happen. */
  			ath10k_warn(ar, "failed to extract amsdu: %d\n", ret);
  			htt->rx_confused = true;
- 			__skb_queue_purge(&list);
+-			__skb_queue_purge(&list);
 +			__skb_queue_purge(&htt->rx_in_ord_split);
  			ath10k_core_start_recovery(ar);
  			return -EIO;
@@ -17314,19 +17307,18 @@ index a8a7fd659..ff63637c7 100644
  obj-$(CONFIG_SND_SOC_TFA989X)	+= snd-soc-tfa989x.o
  obj-$(CONFIG_SND_SOC_TLV320ADC3XXX)	+= snd-soc-tlv320adc3xxx.o
 diff --git a/sound/soc/codecs/aw88261.c b/sound/soc/codecs/aw88261.c
-index 425b8d103..664d480ce 100644
+index 425b8d103..4e70159a8 100644
 --- a/sound/soc/codecs/aw88261.c
 +++ b/sound/soc/codecs/aw88261.c
-@@ -11,7 +11,7 @@
- #include <linux/cleanup.h>
+@@ -12,6 +12,7 @@
  #include <linux/i2c.h>
  #include <linux/firmware.h>
--#include <linux/bitops.h>
-+#include <linux/of_gpio.h>
+ #include <linux/bitops.h>
++#include <linux/gpio/consumer.h>
  #include <linux/regmap.h>
  #include <linux/regulator/consumer.h>
  #include <linux/slab.h>
-@@ -1358,6 +1358,14 @@ static const struct snd_soc_component_driver soc_codec_dev_aw88261 = {
+@@ -1358,6 +1359,14 @@ static const struct snd_soc_component_driver soc_codec_dev_aw88261 = {
  	.remove = aw88261_codec_remove,
  };
  
@@ -17341,7 +17333,7 @@ index 425b8d103..664d480ce 100644
  static void aw88261_parse_channel_dt(struct aw88261 *aw88261)
  {
  	struct aw_device *aw_dev = aw88261->aw_pa;
-@@ -1386,8 +1394,8 @@ static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct
+@@ -1386,8 +1395,8 @@ static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct
  		dev_err(&i2c->dev, "%s read chipid error. ret = %d", __func__, ret);
  		return ret;
  	}
@@ -17352,7 +17344,7 @@ index 425b8d103..664d480ce 100644
  		return -ENXIO;
  	}
  
-@@ -1401,7 +1409,7 @@ static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct
+@@ -1401,7 +1410,7 @@ static int aw88261_init(struct aw88261 *aw88261, struct i2c_client *i2c, struct
  	aw_dev->i2c = i2c;
  	aw_dev->regmap = regmap;
  	aw_dev->dev = &i2c->dev;
@@ -17361,7 +17353,7 @@ index 425b8d103..664d480ce 100644
  	aw_dev->acf = NULL;
  	aw_dev->prof_info.prof_desc = NULL;
  	aw_dev->prof_info.count = 0;
-@@ -1442,6 +1450,12 @@ static int aw88261_i2c_probe(struct i2c_client *i2c)
+@@ -1442,6 +1451,12 @@ static int aw88261_i2c_probe(struct i2c_client *i2c)
  
  	i2c_set_clientdata(i2c, aw88261);
  
@@ -17374,31 +17366,14 @@ index 425b8d103..664d480ce 100644
  	aw88261->regmap = devm_regmap_init_i2c(i2c, &aw88261_remap_config);
  	if (IS_ERR(aw88261->regmap)) {
  		ret = PTR_ERR(aw88261->regmap);
-@@ -1462,6 +1476,13 @@ static int aw88261_i2c_probe(struct i2c_client *i2c)
- 	return ret;
- }
+@@ -1470,6 +1485,7 @@ MODULE_DEVICE_TABLE(i2c, aw88261_i2c_id);
  
-+static const struct of_device_id aw88261_of_match[] = {
-+	{ .compatible = "awinic,aw88261" },
+ static const struct of_device_id aw88261_of_table[] = {
+ 	{ .compatible = "awinic,aw88261" },
 +	{ .compatible = "awinic,aw88263s" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(of, aw88261_of_match);
-+
- static const struct i2c_device_id aw88261_i2c_id[] = {
- 	{ .name = "aw88261" },
  	{ }
-@@ -1476,8 +1497,8 @@ MODULE_DEVICE_TABLE(of, aw88261_of_table);
- 
- static struct i2c_driver aw88261_i2c_driver = {
- 	.driver = {
--		.name = "aw88261",
--		.of_match_table = aw88261_of_table,
-+		.name = AW88261_I2C_NAME,
-+		.of_match_table = aw88261_of_match,
- 	},
- 	.probe = aw88261_i2c_probe,
- 	.id_table = aw88261_i2c_id,
+ };
+ MODULE_DEVICE_TABLE(of, aw88261_of_table);
 diff --git a/sound/soc/codecs/aw88261.h b/sound/soc/codecs/aw88261.h
 index eb366f1dd..eb1d41f18 100644
 --- a/sound/soc/codecs/aw88261.h
