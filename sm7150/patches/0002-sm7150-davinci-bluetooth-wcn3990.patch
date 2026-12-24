@@ -1,0 +1,17 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm7150-xiaomi-common.dtsi b/arch/arm64/boot/dts/qcom/sm7150-xiaomi-common.dtsi
+index 3209faf98..5e3152cc5 100644
+--- a/arch/arm64/boot/dts/qcom/sm7150-xiaomi-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm7150-xiaomi-common.dtsi
+@@ -901,7 +901,11 @@ &uart3 {
+ 	status = "okay";
+ 
+ 	bluetooth: bluetooth {
+-		compatible = "qcom,wcn3998-bt";
++		/* Redmi K20 (davinci) 实际为 WCN3990：固件用 crbtfw21.tlv/crnv21.bin；
++		 * 上游 7.4 改成 wcn3998-bt 后 btqca 会按 WCN3998 算出 rom_ver=0x01 去请求
++		 * 不存在的 crbtfw01.tlv，导致蓝牙初始化失败。供电仍由 wcn3998-pmu pwrseq 提供。
++		 */
++		compatible = "qcom,wcn3990-bt";
+ 
+ 		vddio-supply = <&vreg_pmu_io>;
+ 		vddxo-supply = <&vreg_pmu_xo>;

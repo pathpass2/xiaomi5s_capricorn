@@ -218,7 +218,7 @@ locale-gen
 update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 
 # USB gadget composite（U-Boot USB device 模式：PC 连接走 configfs）
-# g_serial（ttyGS0，console/SSH 入口）+ g_adb（调试）——不开 PC 枚举卡死
+# configfs acm.usb0（ttyGS0，console/SSH 入口）——内核不再内建 g_serial（会抢占 UDC 导致 g1 绑定失败）
 cat > /usr/local/sbin/usb-gadget.sh <<'UGAD'
 #!/bin/sh
 set -e
@@ -252,7 +252,7 @@ UGAD
 chmod +x /usr/local/sbin/usb-gadget.sh
 cat > /etc/systemd/system/usb-gadget.service <<'UGSVC'
 [Unit]
-Description=USB gadget composite (g_serial + g_adb)
+Description=USB gadget composite (configfs acm ttyGS0)
 After=local-fs.target
 [Service]
 Type=oneshot

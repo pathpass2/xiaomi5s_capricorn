@@ -169,6 +169,11 @@ jobs:
           grep -q 'config PINCTRL_SM7150_LPASS_LPI' drivers/pinctrl/qcom/Kconfig
           grep -q 'qcom,sm7150-mpss-pas' drivers/remoteproc/qcom_q6v5_pas.c
           grep -q 'CAMSS_7150' drivers/media/platform/qcom/camss/camss.c
+          # 蓝牙固件修复：7.4 上游把 davinci 蓝牙 compatible 改成 qcom,wcn3998-bt，
+          # btqca 按 WCN3998 计算 rom_ver=0x01 请求不存在的 qca/crbtfw01.tlv（实际硬件
+          # WCN3990 用 crbtfw21.tlv/crnv21.bin）；补丁 0002 改回 wcn3990-bt（供电仍走 wcn3998-pmu）
+          grep -q 'compatible = "qcom,wcn3990-bt"' arch/arm64/boot/dts/qcom/sm7150-xiaomi-common.dtsi \
+            || { echo "::error::蓝牙 DT 未应用 wcn3990-bt 补丁（会请求缺失的 crbtfw01.tlv）"; exit 1; }
 
       - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
         run: |
@@ -186,6 +191,12 @@ jobs:
           ./scripts/config --set-val CONFIG_EFI_VARS y
           ./scripts/config --set-val CONFIG_EFI_RUNTIME_WRAPPERS y
           ./scripts/config --set-val CONFIG_QCOM_WDT y
+          # 禁用内建 g_serial：CONFIG_USB_G_SERIAL=y 时内核 boot 阶段 g_serial 会自动占用 UDC
+          # 生成 gadget.0，usb-gadget.service 的 configfs g1（acm.usb0 提供 /dev/ttyGS0）再绑定
+          # UDC 会报 "couldn't find an available UDC or it's busy" 而失败（6.18/7.4 都一样）。
+          # 禁用后由 configfs g1 唯一提供 /dev/ttyGS0，serial-getty@ttyGS0 自动登录 COM15 不变
+          # （CONFIG_USB_CONFIGFS_ACM=y 仍会 select USB_U_SERIAL，ttyGS 驱动内建不受影响）。
+          ./scripts/config --disable CONFIG_USB_G_SERIAL
           # 注意：不要在此加 CONFIG_FONTS/CONFIG_FONT_TER16x32 + fbcon=font:TER16x32（12-23 实测
           # 该组合下内核黑屏且反复重启，已回退到 185aa6b 基线）；大字号/盲文字体由 rootfs 的
           # console-font.service（setupcon Lat15-VGA32x16.psf.gz）提供，无需内核内建字体。
@@ -193,6 +204,8 @@ jobs:
           # 校验内建生效（=m 会退回走 udev/initramfs 竞态路径）
           grep -qx 'CONFIG_QCOM_WDT=y' .config \
             || { echo "::error::CONFIG_QCOM_WDT 未内建（应为 y）"; exit 1; }
+          grep -qx '# CONFIG_USB_G_SERIAL is not set' .config \
+            || { echo "::error::CONFIG_USB_G_SERIAL 未禁用（内建会抢占 UDC 使 configfs gadget 绑定失败）"; exit 1; }
           # 与参考 workflow（redmik20_visionox_v6.18.0.yml）一致：Image + Image.gz + vmlinuz.efi + modules
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" \
             Image Image.gz modules vmlinuz.efi
