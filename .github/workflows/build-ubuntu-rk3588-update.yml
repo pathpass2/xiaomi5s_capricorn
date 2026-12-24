@@ -285,6 +285,7 @@ jobs:
           grep -aq 'logo_kernel.bmp' resource.img \
             || { echo "::error::resource.img 缺 logo_kernel.bmp"; exit 1; }
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
+          # 同完整镜像：只 strip debug 信息，关闭 CONFIG_MODULE_COMPRESS(_XZ)，保留 .ko 明文
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_STRIP=1 \
             INSTALL_MOD_PATH="$RUNNER_TEMP/kernel-out/modules"

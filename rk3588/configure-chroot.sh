@@ -149,7 +149,7 @@ test -e /sbin/init || { echo "::error::/sbin/init 软链创建失败"; exit 1; }
 
 echo "=========== 裁剪 firmware / 文档（保留全部驱动模块）==========="
 # 固件全部来自仓库 rk3588/firmware；仅删除与 RK3588 无关的厂商大目录控制 rootfs 体积。
-# 模块体积由 INSTALL_MOD_STRIP=1 去 debug 后再压缩解决。
+# 模块体积由 INSTALL_MOD_STRIP=1 去 debug 解决；不使用 xz 压缩（要求保留 .ko 明文）。
 # 不再删除 drivers/accel、drivers/gpu/drm/rockchip、sound/soc/rockchip、drivers/media：
 # 之前删掉后 rocket(NPU) 模块完全缺失、rockchipdrm 只能靠旧 initrd 里的副本撑显示。
 rm -rf /usr/share/doc /usr/share/man /usr/share/info
@@ -422,9 +422,12 @@ done
   || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 异常"; exit 1; }
 test -L /etc/systemd/system/multi-user.target.wants/console-font.service \
   || { echo "::error::console-font.service 未 enable"; exit 1; }
-# NPU(rocket) 模块必须保留（之前裁剪段误删过）
-ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko* >/dev/null 2>&1 \
+# NPU(rocket) 模块必须保留（之前裁剪段误删过），且模块必须是未压缩的 .ko
+ls /lib/modules/"$KVER"/kernel/drivers/accel/rocket/rocket.ko >/dev/null 2>&1 \
   || { echo "::error::rocket NPU module missing"; exit 1; }
+if find /lib/modules/"$KVER" -name '*.ko.xz' -print -quit 2>/dev/null | grep -q .; then
+  echo "::error::内核模块仍存在 .ko.xz（要求不压缩，保留 .ko）"; exit 1
+fi
 # 显示驱动 rockchipdrm：现为内建（CONFIG_DRM_ROCKCHIP=y，boot 阶段就要输出 HDMI fbcon/logo），
 # 兼容旧的模块形式（.ko 存在或 modules.builtin 里有）
 if ! ls /lib/modules/"$KVER"/kernel/drivers/gpu/drm/rockchip/rockchipdrm.ko* >/dev/null 2>&1 \
