@@ -1,0 +1,67 @@
+--- a/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dts
++++ b/arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dts
+@@ -23,7 +23,7 @@
+ 	};
+ 
+ 	chosen {
+-		bootargs = "root=/dev/mmcblk0p3  rootfstype=ext4 rw rootwait console=ttyS2,1500000 net.ifnames=0";
++		bootargs = "root=/dev/mmcblk0p3  rootfstype=ext4 rw rootwait console=ttyS2,1500000 console=tty1 loglevel=7 net.ifnames=0";
+ 		stdout-path = "serial2:1500000n8";
+ 		
+ 	};
+@@ -152,6 +152,19 @@
+ };
+ 
+ &hdmi0 {
++	/* Rockchip U-Boot next-dev (HDMI QP) 与主line 内核共用同一 DT；
++	 * U-Boot 驱动按 vendor 兼容串/属性匹配，补齐后两边都能 probe。 */
++	compatible = "rockchip,rk3588-dw-hdmi", "rockchip,rk3588-dw-hdmi-qp";
++	clocks = <&cru PCLK_HDMITX0>,
++		 <&cru CLK_HDMITX0_EARC>,
++		 <&cru CLK_HDMITX0_REF>,
++		 <&cru MCLK_I2S5_8CH_TX>,
++		 <&cru CLK_HDMIHDP0>,
++		 <&cru HCLK_VO1>,
++		 <&hdptxphy0>;
++	clock-names = "pclk", "earc", "ref", "aud", "hdp", "hclk_vo1", "link_clk";
++	rockchip,vo1_grf = <&vo1_grf>;
++	phy-names = "hdmi";
+ 	frl-enable-gpios = <&gpio4 RK_PB1 GPIO_ACTIVE_LOW>;
+ 	pinctrl-0 = <&hdmim0_tx0_cec &hdmim0_tx0_hpd
+ 		     &hdmim0_tx0_scl &hdmim0_tx0_sda
+@@ -916,3 +929,35 @@
+ 		remote-endpoint = <&hdmi0_in_vp0>;
+ 	};
+ };
++
++/* Rockchip U-Boot (update.img) 显示与启动图支持：
++ * - display-subsystem 需要 route 子节点，否则 U-Boot rockchip_display_probe 返回 -ENODEV
++ * - memory-region 指向 drm-logo 保留内存，U-Boot 用它做 framebuffer / logo
++ * - 主line 内核忽略 route，仅保留 reserved-memory，无副作用 */
++&{/reserved-memory} {
++	drm_logo: drm-logo@0 {
++		compatible = "rockchip,drm-logo";
++		reg = <0x0 0x0 0x0 0x0>;
++	};
++
++	drm_cubic_lut: drm-cubic-lut@0 {
++		compatible = "rockchip,drm-cubic-lut";
++		reg = <0x0 0x0 0x0 0x0>;
++	};
++};
++
++&display_subsystem {
++	memory-region = <&drm_logo>;
++	memory-region-names = "drm-logo";
++
++	route {
++		route_hdmi0: route-hdmi0 {
++			status = "okay";
++			logo,uboot = "logo.bmp";
++			logo,kernel = "logo_kernel.bmp";
++			logo,mode = "center";
++			charge_logo,mode = "center";
++			connect = <&vp0_out_hdmi0>;
++		};
++	};
++};

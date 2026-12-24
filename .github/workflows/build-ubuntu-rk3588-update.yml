@@ -168,6 +168,11 @@ jobs:
             || { echo "::error::rk3588-base.dtsi 未包含 PLL_CPLL（0001 补丁未生效）"; exit 1; }
           grep -q '0x84c' drivers/clk/rockchip/clk-pll.c \
             || { echo "::error::clk-pll.c 未包含 CPLL source gating（0002 补丁未生效）"; exit 1; }
+          # 0003: HDMI 输出（U-Boot 显示 route + 内核 console=tty1 + logo 保留内存）
+          grep -q 'route_hdmi0' arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dts \
+            || { echo "::error::evb4 dts 缺 route_hdmi0（0003 补丁未生效）"; exit 1; }
+          grep -q 'console=tty1' arch/arm64/boot/dts/rockchip/rk3588-evb4-lpddr4-v10.dts \
+            || { echo "::error::evb4 dts bootargs 缺 console=tty1（0003 补丁未生效）"; exit 1; }
           git diff --stat
 
       - name: Fix Script Permissions
@@ -246,6 +251,19 @@ jobs:
           # scripts/mkimg 会把它和 dtb 一起打进 resource.img（Rockchip U-Boot 启动 logo）
           test -s "$GITHUB_WORKSPACE/rk3588/boot.bmp"
           cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$KERNEL_SRC/logo.bmp"
+          # Rockchip U-Boot fixup 会按 route 的 logo,kernel 读取 logo_kernel.bmp
+          cp "$GITHUB_WORKSPACE/rk3588/boot.bmp" "$KERNEL_SRC/logo_kernel.bmp"
+          # 内核 fbcon 启动图：替换内核自带 Tux logo 为 armbian 启动图（PPM，clut224）
+          test -s "$GITHUB_WORKSPACE/rk3588/boot.ppm"
+          cp "$GITHUB_WORKSPACE/rk3588/boot.ppm" "$KERNEL_SRC/drivers/video/logo/logo_linux_clut224.ppm"
+          grep -q '^CONFIG_LOGO_LINUX_CLUT224=y' .config \
+            || { echo "::error::内核未启用 CONFIG_LOGO_LINUX_CLUT224（fbcon 启动图无效）"; exit 1; }
+          grep -q '^CONFIG_FRAMEBUFFER_CONSOLE=y' .config \
+            || { echo "::error::内核未启用 CONFIG_FRAMEBUFFER_CONSOLE"; exit 1; }
+          grep -q '^CONFIG_DRM_ROCKCHIP=y' .config \
+            || { echo "::error::内核 DRM_ROCKCHIP 非内建（boot 阶段无 HDMI fbcon）"; exit 1; }
+          grep -q '^CONFIG_PHY_ROCKCHIP_SAMSUNG_HDPTX=y' .config \
+            || { echo "::error::内核 SAMSUNG_HDPTX 非内建（boot 阶段 HDMI PHY 未就绪）"; exit 1; }
           # dtb 只编译 rk3588 系列（全量 make dtbs 会编 px30/rk3399 等无关板子）
           cd "$KERNEL_SRC/arch/arm64/boot/dts/rockchip"
           RK3588_DTBS=""
@@ -264,6 +282,8 @@ jobs:
           test -s boot.img && test -s resource.img
           grep -aq 'logo.bmp' resource.img \
             || { echo "::error::resource.img 缺 logo.bmp（启动图未打进 resource）"; exit 1; }
+          grep -aq 'logo_kernel.bmp' resource.img \
+            || { echo "::error::resource.img 缺 logo_kernel.bmp"; exit 1; }
           mkdir -p "$RUNNER_TEMP/kernel-out/modules"
           make ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
             modules_install INSTALL_MOD_STRIP=1 \
