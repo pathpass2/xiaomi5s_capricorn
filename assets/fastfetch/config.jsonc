@@ -53,29 +53,29 @@
         {
             "type": "kernel",
             "key": "Kernel  ",
-            "keyColor": "light_blue"
+            "keyColor": "cyan"
         },
         {
             "type": "command",
             "key": "OS      ",
-            "keyColor": "yellow",
+            "keyColor": "light_blue",
             "text": "[ -r /etc/os-release ] && . /etc/os-release\necho \"${ID:-$(uname -s)}${VERSION_ID:+-$VERSION_ID}\""
         },
         {
             "type": "display",
             "key": "Display ",
-            "keyColor": "green",
+            "keyColor": "yellow",
             "format": "{width}x{height} {refresh-rate}Hz"
         },
         {
             "type": "localip",
             "key": "Local IP",
-            "keyColor": "magenta"
+            "keyColor": "green"
         },
         {
             "type": "terminal",
             "key": "Terminal",
-            "keyColor": "blue",
+            "keyColor": "magenta",
             "format": "{tty}"
         },
         {
@@ -86,29 +86,32 @@
         {
             "type": "cpu",
             "key": "CPU     ",
-            "keyColor": "light_blue"
+            "keyColor": "cyan"
         },
         {
             "type": "command",
             "key": "GPU     ",
-            "keyColor": "yellow",
+            "keyColor": "light_blue",
             "text": "c=$(grep -arhoE 'qcom,adreno-[0-9]+(\\.[0-9]+)?|arm,mali-[a-z0-9-]+' /proc/device-tree 2>/dev/null | head -1)\ncase \"$c\" in\n  qcom,adreno-*) echo \"Qualcomm Adreno $(printf '%s' \"${c#qcom,adreno-}\" | cut -d. -f1)\";;\n  arm,mali-*)\n    a=${c#arm,mali-}\n    s=$(grep -arhoE '[a-z0-9]+,[a-z0-9]+-mali' /proc/device-tree 2>/dev/null | head -1)\n    s=${s#*,}; s=${s%-mali}\n    [ -n \"$s\" ] && echo \"ARM Mali ($s, $a)\" || echo \"ARM Mali $a\";;\n  *) echo \"$c\";;\nesac"
         },
         {
             "type": "memory",
             "key": "RAM     ",
-            "keyColor": "green"
+            "keyColor": "yellow"
         },
         {
             "type": "disk",
             "key": "Disk    ",
-            "keyColor": "magenta",
-            "format": "{size-used}/{size-total} ({size-percentage})"
+            "keyColor": "green",
+            "format": "{size-used}/{size-total} ({size-percentage})",
+            "folders": [
+                "/"
+            ]
         },
         {
             "type": "command",
             "key": "WiFi    ",
-            "keyColor": "blue",
+            "keyColor": "magenta",
             "text": "w=\"\"; for i in /sys/class/net/*; do { [ -d \"$i/wireless\" ] || [ -d \"$i/phy80211\" ]; } && { w=$i; break; }; done\nmodel=\"\"\nif [ -n \"$w\" ]; then\n  d=$(readlink -f \"$w/device\" 2>/dev/null)\n  if [ -n \"$d\" ] && [ -r \"$d/uevent\" ] && grep -q '^PCI_ID=' \"$d/uevent\"; then\n    id=$(sed -n 's/^PCI_ID=//p' \"$d/uevent\" | tr 'A-F' 'a-f')\n    vid=${id%%:*}; did=${id##*:}\n    for db in /usr/share/misc/pci.ids /usr/share/hwdata/pci.ids /usr/share/pci.ids; do\n      [ -r \"$db\" ] || continue\n      n=$(awk -v v=\"$vid\" -v d=\"$did\" 'substr($0,1,1)==\"#\" {next} /^[^ \\t]/ {cur=tolower(substr($0,1,4)); next} cur==v && tolower($1)==d {sub(/^[ \\t]*[^ \\t]+[ \\t]+/,\"\"); print; exit}' \"$db\")\n      [ -n \"$n\" ] && break\n    done\n    if [ -z \"$n\" ] && command -v lspci >/dev/null 2>&1; then\n      n=$(lspci -nn -s \"$(basename \"$d\")\" 2>/dev/null | sed -E 's/^[^:]+:[^:]+:[^ ]+ [^:]+: //; s/ \\[[0-9a-f]{4}:[0-9a-f]{4}\\].*$//')\n    fi\n    [ -n \"$n\" ] || n=\"$vid:$did\"\n    f=${n%% *}\n    case \"$f\" in *[0-9]*) model=$f;; *) model=$n;; esac\n  elif [ -n \"$d\" ] && [ -r \"$d/of_node/compatible\" ]; then\n    c=$(tr '\\0' '\\n' < \"$d/of_node/compatible\" | head -1)\n    model=$(printf '%s' \"$c\" | sed 's/^[^,]*,//; s/-wifi$//; s/-fmac$//; s/-bluetooth$//' | tr 'a-z' 'A-Z')\n  elif [ -n \"$d\" ]; then\n    model=$(basename \"$(readlink -f \"$d/driver\" 2>/dev/null)\" 2>/dev/null)\n  fi\nfi\nif [ -z \"$model\" ]; then\n  c=$(grep -arhoE 'qcom,wcn[0-9]+-wifi|brcm,bcm[0-9a-z]+-fmac' /proc/device-tree 2>/dev/null | head -1)\n  [ -n \"$c\" ] && model=$(printf '%s' \"$c\" | sed 's/^[^,]*,//; s/-wifi$//; s/-fmac$//' | tr 'a-z' 'A-Z')\nfi\necho \"${model:-unknown}\""
         },
         {

@@ -346,6 +346,10 @@ printf 'kernel.printk = 3 4 1 7\n' > /etc/sysctl.d/99-quiet-console.conf
 test -f /usr/local/src/kb-toggle.c || { echo "::error::缺 kb-toggle.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/kb-toggle /usr/local/src/kb-toggle.c
 chmod 755 /usr/local/bin/kb-toggle
+# 亮屏强制 fb_set_var(FB_ACTIVATE_FORCE)：7.4 上仅写 fb0/blank=0 不会重新使能 DPU encoder
+test -f /usr/local/src/fb-restore.c || { echo "::error::缺 fb-restore.c"; exit 1; }
+gcc -O2 -Wall -o /usr/local/bin/fb-restore /usr/local/src/fb-restore.c
+chmod 755 /usr/local/bin/fb-restore
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/bin/buffyboard
@@ -419,14 +423,14 @@ for f in /etc/motd \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
          /etc/profile.d/zz-console-locale.sh \
-         /usr/local/src/kb-toggle.c /etc/sysctl.d/99-quiet-console.conf \
+         /usr/local/src/kb-toggle.c /usr/local/src/fb-restore.c /etc/sysctl.d/99-quiet-console.conf \
          /etc/chrony/chrony.conf /etc/console-keys.kmap /etc/systemd/system/console-keys.service \
          /etc/systemd/logind.conf.d/10-powerkey.conf; do
   [ -s "$f" ] || { echo "::error::收尾配置缺失或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
-for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
+for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
          /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done

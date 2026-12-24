@@ -68,6 +68,10 @@ screen_off() {
 
 screen_on() {
     echo 0 > "$BLANK"                              # 面板先起来（do_unblank_screen 会重绘 VT）
+    # 7.4：仅写 blank=0 的 DPMS-ON 原子提交不会真正重新使能 DPU encoder
+    # （sysfs 显示 on 但黑屏，fbdev flush 刷 "encoder is disabled"）。
+    # 强制一次 fb_set_var(FB_ACTIVATE_FORCE) 走完整 restore/modeset 才恢复画面。
+    [ -x /usr/local/bin/fb-restore ] && /usr/local/bin/fb-restore >/dev/null 2>&1
     [ -w "$CURSOR_BLINK" ] && echo 1 > "$CURSOR_BLINK" 2>/dev/null
     if [ -n "$BL" ]; then
         local want=0 max=0
