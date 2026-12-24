@@ -357,15 +357,24 @@ jobs:
           cp "$KERNEL_SRC/pmos.conf" "$BUILD/boot/loader/entries/pmos.conf"
           sed -i -E "s/root=UUID=[0-9a-fA-F-]{36}/root=UUID=$ROOT_UUID/g" "$BUILD/boot/loader/entries/pmos.conf"
           grep -q "root=UUID=$ROOT_UUID" "$BUILD/boot/loader/entries/pmos.conf"
-          # 仅 console=tty0：/dev/console 落在屏幕，systemd [ OK ] 输出到 tty1。
-          # 7.4 master 上不能把 ttyMSM0(geni 改为 nbcon atomic console)/ttyGS0(gserial
-          # console 改为 kfifo+work) 当内核 console：开机打印到 late_initcall 附近必卡死
-          # （CPU 不响应 NMI，若卡在 CPU0 则 watchdogd 饿死 30s 后看门狗复位，否则彻底挂死、
-          # COM15 都打不开；去掉串口 console 后同内核可稳定进系统，字号/系统服务均正常）。
-          # root 自动登录仍由 serial-getty@ttyGS0.service 显式 enable 提供，COM15 可用。
+          # cmdline 按内核分支：
+          # - 6.18 稳定版：保留 ttyMSM0/ttyGS0 串口 console，与旧 6.18 workflow 产物完全一致；
+          # - 7.4 master：仅 console=tty0（/dev/console 落在屏幕，systemd [ OK ] 输出到 tty1）。
+          #   7.4 上不能把 ttyMSM0(geni 改为 nbcon atomic console)/ttyGS0(gserial console 改为
+          #   kfifo+work) 当内核 console：开机打印到 late_initcall 附近必卡死（CPU 不响应 NMI，
+          #   若卡在 CPU0 则 watchdogd 饿死 30s 后看门狗复位，否则彻底挂死、COM15 都打不开；
+          #   去掉串口 console 后同内核可稳定进系统，字号/系统服务均正常）。
+          # 两种情况 root 自动登录都由 serial-getty@ttyGS0.service 显式 enable 提供，COM15 可用。
           # loglevel=4 保留 WARNING/ERR、去掉 splash、net.ifnames=0、rootwait。
-          sed -i -E "s|^options .*|options console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait|" "$BUILD/boot/loader/entries/pmos.conf"
-          grep -qx "options console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" "$BUILD/boot/loader/entries/pmos.conf"
+          if [ "$KERNEL_REF" = "redmik20_visionox_v6.18.0" ]; then
+            CMDLINE="console=ttyMSM0,115200n8 console=ttyGS0,115200n8 console=tty0 loglevel=4"
+          else
+            CMDLINE="console=tty0 loglevel=4"
+          fi
+          FULL_CMDLINE="$CMDLINE root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait"
+          echo "CMDLINE=$CMDLINE" >> "$GITHUB_ENV"
+          sed -i -E "s|^options .*|options $FULL_CMDLINE|" "$BUILD/boot/loader/entries/pmos.conf"
+          grep -qx "options $FULL_CMDLINE" "$BUILD/boot/loader/entries/pmos.conf"
           # 三星屏变体：复制 staging，dtb 行互换（各自只激活自己的 dtb）
           BUILD_S="$RUNNER_TEMP/bootbuild-samsung"
           rm -rf "$BUILD_S"
@@ -389,7 +398,13 @@ jobs:
           set -euxo pipefail
           STAMP=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          echo "RELEASE_TAG=ubuntu-sm7150-davinci-master" >> "$GITHUB_ENV"
+          # 6.18 选项目标与旧 6.18 workflow 相同（ubuntu-sm7150-davinci），可无缝顶替；
+          # master 走独立 tag（ubuntu-sm7150-davinci-master），两者互不覆盖
+          if [ "$KERNEL_REF" = "redmik20_visionox_v6.18.0" ]; then
+            echo "RELEASE_TAG=ubuntu-sm7150-davinci" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=ubuntu-sm7150-davinci-master" >> "$GITHUB_ENV"
+          fi
 
           cleanup() {
             local rc=$?; set +e
@@ -585,9 +600,9 @@ jobs:
             sudo grep -q "root=UUID=$ROOT_UUID" /tmp/bootverify/loader/entries/pmos.conf
             # initrd 行 + initramfs 文件必须存在（参考 workflow 同款）
             sudo grep -q "^initrd" /tmp/bootverify/loader/entries/pmos.conf               || { echo "::error::pmos.conf 缺 initrd 行"; exit 1; }
-            # 断言实机验证 cmdline（仅 tty0 + loglevel=4 + 无 splash）
-            sudo grep -qx "options console=tty0 loglevel=4 root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" \
-              /tmp/bootverify/loader/entries/pmos.conf || { echo "::error::pmos.conf cmdline 与实机验证版不一致"; exit 1; }
+            # 断言 cmdline（按 KERNEL_REF：6.18 带串口 console，master 仅 tty0；loglevel=4、无 splash）
+            sudo grep -qx "options $CMDLINE root=UUID=$ROOT_UUID rw net.ifnames=0 rootwait" \
+              /tmp/bootverify/loader/entries/pmos.conf || { echo "::error::pmos.conf cmdline 与预期不一致"; exit 1; }
             sudo test -f /tmp/bootverify/initramfs               || { echo "::error::boot 分区缺 initramfs 文件"; exit 1; }
             sudo grep -q "^devicetree  /dtbs/qcom/sm7150-xiaomi-davinci-$panel.dtb" \
               /tmp/bootverify/loader/entries/pmos.conf
@@ -668,7 +683,7 @@ jobs:
 
             Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
 
-            > 本 workflow 为独立副本：内核默认 `master`（可选 `redmik20_visionox_v6.18.0`），发布到独立 tag `ubuntu-sm7150-davinci-master`，不影响原 `ubuntu-sm7150-davinci`。
+            > 本 workflow 已完全顶替原 6.18 workflow：`kernel_ref=master` 发布到独立 tag `ubuntu-sm7150-davinci-master`；`kernel_ref=redmik20_visionox_v6.18.0` 时内核源码/cmdline/产物与原 6.18 workflow 一致（不打补丁、保留 ttyMSM0/ttyGS0 串口 console），发布到 `ubuntu-sm7150-davinci`。
 
             ## 登录信息
 
