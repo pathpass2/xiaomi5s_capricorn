@@ -19,7 +19,8 @@ on:
         default: "redmik20_visionox_v6.18.0"
         options:
           - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导）
-          - "master"                      # 主线最新
+          - "redmik20-sm7150-mainline"    # 主线 + sm7150 补丁独立分支
+          - "master"                      # 上游干净主线（无 sm7150 补丁）
       uboot_ref:
         description: "U-Boot version (pathpass2/sm7150-uboot)"
         type: choice

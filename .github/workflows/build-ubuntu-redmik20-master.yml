@@ -13,13 +13,14 @@ on:
           - "24.04"         # 只构建 24.04
           - "26.04"         # 只构建 26.04
       kernel_ref:
-        description: "Linux kernel version (pathpass2/linux) — default master, or 6.18"
+        description: "Linux kernel version (pathpass2/linux) — default redmik20-sm7150-mainline"
         type: choice
         required: true
-        default: "master"
+        default: "redmik20-sm7150-mainline"
         options:
-          - "master"                      # 主线最新（默认）
+          - "redmik20-sm7150-mainline"    # 主线 + sm7150 驱动补丁独立分支（默认，实测可引导）
           - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导）
+          - "master"                      # 上游干净主线（无 sm7150 补丁，会重启）
       uboot_ref:
         description: "U-Boot version (pathpass2/sm7150-uboot)"
         type: choice
