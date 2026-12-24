@@ -1,4 +1,4 @@
-From 73696510116530ceb790294475c987cb518f00ed Mon Sep 17 00:00:00 2001
+From e0c120116a16422f95f11cf38a1497075e245e3c Mon Sep 17 00:00:00 2001
 From: pathpass2 <pathpass2@163.com>
 Date: Thu, 24 Dec 2026 15:18:25 +0800
 Subject: [PATCH] sm7150: port davinci userspace drivers from
@@ -56,7 +56,7 @@ Subject: [PATCH] sm7150: port davinci userspace drivers from
  .../media/platform/qcom/camss/camss-vfe-17x.c |    3 +
  drivers/media/platform/qcom/camss/camss-vfe.c |   12 +-
  .../media/platform/qcom/camss/camss-video.c   |   14 +-
- drivers/media/platform/qcom/camss/camss.c     |  213 ++
+ drivers/media/platform/qcom/camss/camss.c     |  225 ++
  drivers/media/platform/qcom/camss/camss.h     |    1 +
  drivers/media/v4l2-core/v4l2-subdev.c         |    2 +-
  drivers/net/wireless/ath/ath10k/htt.h         |    4 +
@@ -78,7 +78,7 @@ Subject: [PATCH] sm7150: port davinci userspace drivers from
  sound/soc/codecs/aw88261.h                    |    1 +
  sound/soc/codecs/tfa9872.c                    |  317 ++
  sound/soc/qcom/qdsp6/q6asm.c                  |    1 +
- 72 files changed, 16568 insertions(+), 34 deletions(-)
+ 72 files changed, 16580 insertions(+), 34 deletions(-)
  create mode 100644 drivers/gpu/drm/panel/panel-huaxing-nt36672c.c
  create mode 100644 drivers/gpu/drm/panel/panel-samsung-ams667yr01.c
  create mode 100644 drivers/gpu/drm/panel/panel-tianma-nt36672c.c
@@ -16283,17 +16283,20 @@ index 678d1cae8..12d093d59 100644
  	ret = __video_try_fmt(video, f);
  	if (ret < 0)
 diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
-index 189f4bada..957632f8e 100644
+index 189f4bada..19cdb588e 100644
 --- a/drivers/media/platform/qcom/camss/camss.c
 +++ b/drivers/media/platform/qcom/camss/camss.c
-@@ -1758,6 +1758,204 @@ static const struct camss_subdev_resources vfe_res_845[] = {
+@@ -1758,6 +1758,216 @@ static const struct camss_subdev_resources vfe_res_845[] = {
  	}
  };
  
 +static const struct camss_subdev_resources csiphy_res_7150[] = {
 +	/* CSIPHY0 */
 +	{
-+		.regulators = { "vdda-phy", "vdda-pll" },
++		.regulators = {
++			{ .supply = "vdda-phy", .init_load_uA = 17500 },
++			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++		},
 +		.clock = { "cphy_rx_src", "csiphy0", "csiphy0_timer_src", "csiphy0_timer" },
 +		.clock_rate = { { 0 },
 +				{ 300000000, 384000000, 400000000 },
@@ -16309,7 +16312,10 @@ index 189f4bada..957632f8e 100644
 +	},
 +	/* CSIPHY1 */
 +	{
-+		.regulators = { "vdda-phy", "vdda-pll" },
++		.regulators = {
++			{ .supply = "vdda-phy", .init_load_uA = 17500 },
++			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++		},
 +		.clock = { "csiphy1", "csiphy1_timer" },
 +		.clock_rate = { { 300000000, 384000000, 400000000 },
 +				{ 300000000 } },
@@ -16323,7 +16329,10 @@ index 189f4bada..957632f8e 100644
 +	},
 +	/* CSIPHY2 */
 +	{
-+		.regulators = { "vdda-phy", "vdda-pll" },
++		.regulators = {
++			{ .supply = "vdda-phy", .init_load_uA = 17500 },
++			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++		},
 +		.clock = { "csiphy2", "csiphy2_timer" },
 +		.clock_rate = { { 19200000, 300000000, 384000000, 400000000 },
 +				{ 300000000 } },
@@ -16337,7 +16346,10 @@ index 189f4bada..957632f8e 100644
 +	},
 +	/* CSIPHY3 */
 +	{
-+		.regulators = { "vdda-phy", "vdda-pll" },
++		.regulators = {
++			{ .supply = "vdda-phy", .init_load_uA = 17500 },
++			{ .supply = "vdda-pll", .init_load_uA = 10000 }
++		},
 +		.clock = { "csiphy3", "csiphy3_timer_src", "csiphy3_timer", "cphy_rx_src" },
 +		.clock_rate = { { 300000000, 384000000, 400000000 },
 +				{ 0 },
@@ -16491,7 +16503,7 @@ index 189f4bada..957632f8e 100644
  static const struct camss_subdev_resources csiphy_res_sm6150[] = {
  	/* CSIPHY0 */
  	{
-@@ -6354,6 +6552,20 @@ static const struct camss_resources sm6350_resources = {
+@@ -6354,6 +6564,20 @@ static const struct camss_resources sm6350_resources = {
  	.vfe_num = ARRAY_SIZE(vfe_res_sm6350),
  };
  
@@ -16512,7 +16524,7 @@ index 189f4bada..957632f8e 100644
  static const struct camss_resources sm8250_resources = {
  	.version = CAMSS_8250,
  	.pd_name = "top",
-@@ -6475,6 +6687,7 @@ static const struct of_device_id camss_dt_match[] = {
+@@ -6475,6 +6699,7 @@ static const struct of_device_id camss_dt_match[] = {
  	{ .compatible = "qcom,sdm845-camss", .data = &sdm845_resources },
  	{ .compatible = "qcom,sm6150-camss", .data = &sm6150_resources },
  	{ .compatible = "qcom,sm6350-camss", .data = &sm6350_resources },
