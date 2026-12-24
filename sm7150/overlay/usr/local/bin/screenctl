@@ -49,17 +49,26 @@ read -r cur < "$BLANK"
 # 全部做成幂等 + 不阻塞，任何一步失败都不能拖死电源键
 fbcon_off() { [ -n "$FBCON" ] && [ "$(cat "$FBCON")" = 1 ] && echo 0 > "$FBCON" 2>/dev/null; return 0; }
 
-# 重绑 fbcon 之后必须重新应用字体：fbcon 重新接管 fb 时会退回内置的
-# 8x16 默认字体（dmesg 里那条 "switching to colour frame buffer device
-# 135x120"），而 console-setup 配的是 VGA 16x32（67 列 x 60 行）。
-# 不恢复的话表现就是「关一次屏再开，字全变小了」。
-# setupcon --font-only 实测 185ms，只在确实发生了重绑时才跑。
+# 重绑 fbcon 之后必须重新应用字体：fbcon 重新接管 fb 时会退回内核内置的
+# 8x16 默认字体，行数翻倍（内容挤到上半屏、下半屏空），而且默认字体没有
+# Braille 字形（fastfetch 的盲文点阵 logo 直接变乱码）。
+# 不能只依赖 setupcon（在按键守护进程里可能超时/失败），直接 setfont 一次
+# ioctl 同时恢复字形、PSF 内嵌的 Unicode 映射和 console 行列（VGA 16x32 ->
+# 67 列 x 73 行）；失败再退回 setupcon。
+CONSOLE_FONT=/usr/share/consolefonts/Lat15-VGA32x16.psf.gz
 fbcon_on() {
     [ -n "$FBCON" ] || return 0
     [ "$(cat "$FBCON")" = 0 ] || return 0          # 本来就绑着，不用动
     echo 1 > "$FBCON" 2>/dev/null
+    local tty
+    tty="/dev/$(cat /sys/class/tty/tty0/active 2>/dev/null)"
+    [ -c "$tty" ] || tty=/dev/tty1
+    if [ -r "$CONSOLE_FONT" ] && command -v setfont >/dev/null 2>&1 && \
+       setfont -C "$tty" "$CONSOLE_FONT" >/dev/null 2>&1; then
+        return 0
+    fi
     command -v setupcon >/dev/null 2>&1 && \
-        timeout 5 setupcon --force --font-only >/dev/null 2>&1
+        timeout 15 setupcon --force --font-only >/dev/null 2>&1
     return 0
 }
 
