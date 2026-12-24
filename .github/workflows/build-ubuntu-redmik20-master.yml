@@ -13,14 +13,13 @@ on:
           - "24.04"         # 只构建 24.04
           - "26.04"         # 只构建 26.04
       kernel_ref:
-        description: "Linux kernel version (pathpass2/linux) — default redmik20-sm7150-mainline"
+        description: "Linux kernel version (pathpass2/linux) — default master + 本仓库 sm7150/patches 补丁"
         type: choice
         required: true
-        default: "redmik20-sm7150-mainline"
+        default: "master"
         options:
-          - "redmik20-sm7150-mainline"    # 主线 + sm7150 驱动补丁独立分支（默认，实测可引导）
-          - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导）
-          - "master"                      # 上游干净主线（无 sm7150 补丁，会重启）
+          - "master"                      # 主线最新 + 本仓库 sm7150/patches 补丁（默认）
+          - "redmik20_visionox_v6.18.0"   # v6.18 稳定版（实测可引导，已含全部驱动，不再打补丁）
       uboot_ref:
         description: "U-Boot version (pathpass2/sm7150-uboot)"
         type: choice
@@ -136,6 +135,39 @@ jobs:
           # tail -n1 双保险：即使输出意外多行也只取最后一行（版本号），
           # 否则多行字符串写进 GITHUB_ENV 会报 Invalid format
           echo "KVER=$(make kernelversion 2>/dev/null | tail -n1)" >> "$GITHUB_ENV"
+
+      - name: Apply sm7150 patches to mainline (master only)
+        if: env.KERNEL_REF == 'master'
+        run: |
+          set -euxo pipefail
+          cd "$KERNEL_SRC"
+          # 补丁随本仓库维护（sm7150/patches/*.patch），pathpass2/linux master 保持干净上游，
+          # 同步上游后即使被强推覆盖也不丢补丁；上游改动导致打不上时在此步明确失败，需更新补丁。
+          shopt -s nullglob
+          patches=("$GITHUB_WORKSPACE"/sm7150/patches/*.patch)
+          test "${#patches[@]}" -gt 0
+          for p in "${patches[@]}"; do
+            echo "::notice::apply $p"
+            git apply --check "$p"
+            git apply "$p"
+          done
+          # 补丁生效校验：驱动文件与 Kconfig 已就位
+          test -f drivers/gpu/drm/panel/panel-visionox-g1639fp106.c
+          test -f drivers/gpu/drm/panel/panel-huaxing-nt36672c.c
+          test -f drivers/gpu/drm/panel/panel-tianma-nt36672c.c
+          test -f drivers/gpu/drm/panel/panel-samsung-ams667yr01.c
+          test -f drivers/input/touchscreen/goodix_gtx8.c
+          test -f drivers/input/touchscreen/nt36xxx.c
+          test -f drivers/input/misc/aw8695-haptics.c
+          test -f sound/soc/codecs/tfa9872.c
+          test -f drivers/media/i2c/s5k3l6xx.c
+          test -f drivers/pinctrl/qcom/pinctrl-sm7150-lpass-lpi.c
+          test -f drivers/power/supply/qcom_qg.c
+          grep -q 'config DRM_PANEL_VISIONOX_G1639FP106' drivers/gpu/drm/panel/Kconfig
+          grep -q 'config SND_SOC_TFA9872' sound/soc/codecs/Kconfig
+          grep -q 'config PINCTRL_SM7150_LPASS_LPI' drivers/pinctrl/qcom/Kconfig
+          grep -q 'qcom,sm7150-mpss-pas' drivers/remoteproc/qcom_q6v5_pas.c
+          grep -q 'CAMSS_7150' drivers/media/platform/qcom/camss/camss.c
 
       - name: Configure and build kernel (Image, EFI stub, dtbs, modules)
         run: |
