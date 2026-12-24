@@ -34,7 +34,7 @@
     "modules": [
         {
             "type": "command",
-            "key": "Model    ",
+            "key": "Model   ",
             "keyColor": "magenta",
             "text": "tr -d '\\0' < /proc/device-tree/model"
         },
@@ -45,29 +45,29 @@
         },
         {
             "type": "kernel",
-            "key": "Kernel   ",
+            "key": "Kernel  ",
             "keyColor": "magenta"
         },
         {
             "type": "command",
-            "key": "OS       ",
+            "key": "OS      ",
             "keyColor": "magenta",
             "text": "awk -F= '/^(ID|VERSION_ID)=/{gsub(/\"/,\"\",$2); v[$1]=$2} END{print v[\"ID\"]\"-\"v[\"VERSION_ID\"]}' /etc/os-release"
         },
         {
             "type": "display",
-            "key": "Display  ",
+            "key": "Display ",
             "keyColor": "cyan",
             "format": "{width}x{height} {refresh-rate}Hz"
         },
         {
             "type": "localip",
-            "key": "Local IP ",
+            "key": "Local IP",
             "keyColor": "cyan"
         },
         {
             "type": "terminal",
-            "key": "Terminal ",
+            "key": "Terminal",
             "keyColor": "green",
             "format": "{tty}"
         },
@@ -78,29 +78,29 @@
         },
         {
             "type": "cpu",
-            "key": "CPU      ",
+            "key": "CPU     ",
             "keyColor": "cyan"
         },
         {
             "type": "command",
-            "key": "GPU      ",
+            "key": "GPU     ",
             "keyColor": "cyan",
             "text": "g=$(grep -ahoE 'qcom,adreno-[0-9]+|arm,mali-[A-Za-z0-9-]+' /proc/device-tree/soc@0/gpu@*/compatible /proc/device-tree/gpu@*/compatible 2>/dev/null | head -1); case \"$g\" in qcom,adreno-*) echo \"Qualcomm Adreno ${g#qcom,adreno-}\";; arm,mali-valhall-csf) echo \"ARM Mali-G610\";; arm,mali-*) echo \"ARM Mali-${g#arm,mali-}\";; esac"
         },
         {
             "type": "memory",
-            "key": "RAM      ",
+            "key": "RAM     ",
             "keyColor": "green"
         },
         {
             "type": "disk",
-            "key": "Disk     ",
+            "key": "Disk    ",
             "keyColor": "cyan",
             "format": "{size-used} / {size-total} ({size-percentage})"
         },
         {
             "type": "command",
-            "key": "WiFi     ",
+            "key": "WiFi    ",
             "keyColor": "yellow",
             "text": "c=$(grep -arhoE 'pci14e4,[0-9a-f]+|qcom,wcn[0-9]+-wifi|brcm,bcm[0-9a-f]+-fmac' /proc/device-tree 2>/dev/null | head -1); case \"$c\" in pci14e4,449d) echo 'AP6275P';; pci14e4,*) echo \"Broadcom ${c#pci14e4,}\";; qcom,wcn*-wifi) v=${c#qcom,wcn}; echo \"WCN${v%-wifi}\";; brcm,bcm*-fmac) v=${c#brcm,bcm}; echo \"BCM${v%-fmac}\";; \"\") d=$(for i in /sys/class/net/*; do [ -d \"$i/wireless\" ] && basename \"$(readlink -f \"$i/device/driver\" 2>/dev/null)\" && break; done); echo \"${d:-unknown}\";; *) echo \"$c\";; esac"
         }
