@@ -57,18 +57,31 @@ jobs:
       - name: Install host dependencies
         run: |
           set -euxo pipefail
+          # runner 在境外，mirrors.ustc.edu.cn 经常超时或解析到不可达 IPv6
+          # （2001:da8:d800:95::110 Network is unreachable），强制 IPv4 并加重试
+          sudo mkdir -p /etc/apt/apt.conf.d
+          sudo tee /etc/apt/apt.conf.d/99-retries >/dev/null <<'APT'
+          Acquire::Retries "10";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          Acquire::ForceIPv4 "true";
+          APT
           sudo apt-get update -y
           sudo dpkg --add-architecture arm64
-          # 双架构源：amd64 走 ubuntu/，arm64 走 ubuntu-ports/（默认源 arm64 索引已 404）
+          # 双架构源：amd64 走官方 archive，arm64 走 ubuntu-ports/（默认源 arm64 索引已 404）
           sudo tee /etc/apt/sources.list > /dev/null <<EOF
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
-          deb [arch=amd64] http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-security main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-updates main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports/ jammy-security main restricted universe multiverse
           EOF
-          sudo apt-get update -y
+          for i in 1 2 3; do
+            sudo apt-get update -y && break
+            echo "::warning::apt-get update failed, retry $i/3"
+            sleep 10
+          done
           # multiarch 解析卡 libc6:arm64 → libgcc-s1 → gcc-12-base：整链一起装（apt 集合解析更可靠）
           sudo apt-get install -y --no-install-recommends gcc-12-base:arm64 libgcc-s1:arm64 libc6:arm64 || true
           sudo apt-get install -y --no-install-recommends \
