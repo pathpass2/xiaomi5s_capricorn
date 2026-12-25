@@ -1,0 +1,2 @@
+# 固定 wlan0 MAC（add 时设备尚未 UP，避免 EBUSY）
+SUBSYSTEM=="net", ACTION=="add", KERNEL=="wlan0", RUN+="/usr/local/sbin/wlan-mac.sh"

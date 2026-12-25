@@ -479,6 +479,7 @@ jobs:
             # （实测设备上 grow-rootfs/quiet-console 等 .service owner 1001:1001 被当作 masked），必须 chown 回 root
             sudo chown -R 0:0 "$MNT/etc/default" "$MNT/etc/modules-load.d" "$MNT/etc/systemd/system" \
               "$MNT/etc/systemd/journald.conf.d" "$MNT/etc/systemd/logind.conf.d" "$MNT/etc/profile.d" "$MNT/etc/console-keys.kmap" \
+              "$MNT/etc/udev/rules.d" \
               "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src" "$MNT/usr/local/bin" "$MNT/usr/local/sbin"
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
@@ -542,6 +543,7 @@ jobs:
                      "$MNT/usr/local/sbin/fb-boot-console.sh" \
                      "$MNT/usr/local/sbin/kmsg-console.sh" "$MNT/etc/systemd/system/kmsg-console.service" \
                      "$MNT/etc/systemd/journald.conf.d/10-console.conf" \
+                     "$MNT/etc/udev/rules.d/10-wlan-mac.rules" "$MNT/usr/local/sbin/wlan-mac.sh" \
                      "$MNT/usr/local/bin/kb-toggle" "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" \
                      "$MNT/etc/console-keys.kmap" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/etc/systemd/logind.conf.d/10-powerkey.conf" \
@@ -553,6 +555,7 @@ jobs:
                      "$MNT/usr/local/sbin/fb-boot-console.sh" \
                      "$MNT/usr/local/sbin/kmsg-console.sh" "$MNT/etc/systemd/system/kmsg-console.service" \
                      "$MNT/etc/systemd/journald.conf.d/10-console.conf" \
+                     "$MNT/etc/udev/rules.d/10-wlan-mac.rules" "$MNT/usr/local/sbin/wlan-mac.sh" \
                      "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
                      "$MNT/etc/systemd/system/buffyboard.service" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" "$MNT/etc/console-keys.kmap" \

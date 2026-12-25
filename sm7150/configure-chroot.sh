@@ -474,13 +474,14 @@ for f in /etc/motd \
          /etc/profile.d/zz-console-locale.sh \
          /usr/local/src/kb-toggle.c /usr/local/src/fb-restore.c /etc/sysctl.d/99-quiet-console.conf \
          /etc/chrony/chrony.conf /etc/console-keys.kmap /etc/systemd/system/console-keys.service \
-         /etc/systemd/logind.conf.d/10-powerkey.conf; do
+         /etc/systemd/logind.conf.d/10-powerkey.conf \
+         /etc/udev/rules.d/10-wlan-mac.rules /usr/local/sbin/wlan-mac.sh; do
   [ -s "$f" ] || { echo "::error::收尾配置缺失或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
 for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
-         /usr/local/sbin/fb-boot-console.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
+         /usr/local/sbin/fb-boot-console.sh /usr/local/sbin/wlan-mac.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/bin/fastfetch)" -gt 100000 ] || { echo "::error::fastfetch 大小异常"; exit 1; }
