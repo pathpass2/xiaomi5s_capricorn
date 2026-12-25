@@ -27,7 +27,7 @@ K20 的 master 与 6.18 两个内核由同一个 [Build Ubuntu Server — Redmi 
 - `kernel_ref=master`（默认）：主线内核（7.4）+ `sm7150/patches` 补丁 → 发布到 `ubuntu-sm7150-davinci-master`；
 - `kernel_ref=redmik20_visionox_v6.18.0`：6.18 稳定内核、不打补丁 → 发布到 `ubuntu-sm7150-davinci`。
 
-按屏幕类型选 `visionox`（维信诺，默认）或 `samsung`（三星）镜像。U-Boot 默认 USB device（gadget）模式，COM15 串口 115200。
+按屏幕类型选 `visionox`（维信诺，默认）或 `samsung`（三星）镜像。U-Boot 默认 USB device（gadget）模式，USB 串口速率 115200（Windows 下 COM 号由系统分配，不固定，例如 COM15 / COM16）。
 
 Release 资产：
 - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区（systemd-boot，按屏激活对应 dtb）
@@ -98,7 +98,7 @@ fastboot reboot
 所有 workflow 均为手动 `workflow_dispatch`（mi5s 另支持 `repository_dispatch`），互不依赖、可并行触发。通用输入：`rootfs_versions`（`24.04+26.04` / `24.04` / `26.04`）、`kernel_ref`、`uboot_ref`、`apt_mirror`。
 
 - 工具链统一使用 ARM GNU 14.2（`aarch64-none-linux-gnu-`）；内核 deb 用 `make bindeb-pkg` 生成，与 Release 一同上传，rootfs 内已安装配套 headers 供编译第三方模块。
-- Redmi K20 默认内核 cmdline 仅 `console=tty0 loglevel=4`；COM15 的 `g_serial` 由内核内建提供，内核 err/warn 与 systemd 日志通过用户空间服务转发，不注册 `ttyGS0` 为内核 console。
+- Redmi K20 默认内核 cmdline 仅 `console=tty0 loglevel=4`；`g_serial` 由内核内建提供 USB ACM 串口（115200，COM 号不固定），内核 err/warn 与 systemd 日志通过用户空间服务转发到该串口，不注册 `ttyGS0` 为内核 console。
 
 ---
 
@@ -112,7 +112,7 @@ fastboot reboot
 **Redmi K20 专属**
 - 电源键短按息屏/亮屏（`kb-toggle` + `screenctl`）、长按 3 秒关机；`fb-restore` / `fb-boot-console` 保证 7.4 冷启动与亮屏时 DPU encoder 正确使能；
 - WiFi WCN3990（配 `qrtr-ns` / `rmtfs` / `pd-mapper` / `tqftpserv`）、蓝牙 WCN3990（含 `bootmac` 与设备树补丁）；
-- 内建 `g_serial` 提供 COM15（115200），`kmsg-console.service` + journald 转发把内核/系统日志送到串口。
+- 内建 `g_serial` 提供 USB ACM 串口（115200，Windows 下 COM 号由系统分配，不固定），`kmsg-console.service` + journald 转发把内核/系统日志送到串口。
 
 **Xiaomi Mi 5s 专属**
 - 电源键短按（<3s 松开）息屏/亮屏（`power-key` 守护 → `volmenu key enter` → `screenctl toggle`，菜单打开时作「确认」），长按 ≥3s 直接 `poweroff` 关机；logind 与 hkdm 的电源键处理均设为 ignore，避免重复触发；
