@@ -9,7 +9,7 @@
 | # | 设备 / 固件 | 目录 | Workflow | Release Tag |
 |---|---|---|---|---|
 | 1 | **Redmi K20**（sm7150 / davinci，master 内核） | `sm7150/` | [Build Ubuntu Server — Redmi K20 [master]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml) | `ubuntu-sm7150-davinci-master` |
-| 2 | **Redmi K20**（sm7150 / davinci，6.18 内核） | `sm7150/` | [Build Ubuntu Server — Redmi K20 [full source build]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20.yml) | `ubuntu-sm7150-davinci` |
+| 2 | **Redmi K20**（sm7150 / davinci，6.18 内核） | `sm7150/` | [Build Ubuntu Server — Redmi K20 [master]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml)（`kernel_ref=redmik20_visionox_v6.18.0`） | `ubuntu-sm7150-davinci` |
 | 3 | **RK3588 EVB4-LP4-V10**（3588主线uboot镜像） | `rk3588/` | [Build Ubuntu Server — 3588主线uboot镜像](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588.yml) | `ubuntu-rk3588-evb4` |
 | 4 | **RK3588 EVB4-LP4-V10**（update.img） | `rk3588/` | [Build Ubuntu Server — RK3588 [update.img]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588-update.yml) | `ubuntu-rk3588-evb4-update` |
 | 5 | **Xiaomi Mi 5s**（capricorn / MSM8996 Pro） | `mi5s/` | [Build Ubuntu Server — Xiaomi Mi 5s](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/mi5s.yml) | `ubuntu-xiaomi5s_capricorn` |
@@ -22,7 +22,10 @@
 
 ### Redmi K20（sm7150 / davinci）
 
-对应两个 Release：`ubuntu-sm7150-davinci-master`（[master workflow](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml)，`kernel_ref=master`，主线内核 + `sm7150/patches` 补丁）和 `ubuntu-sm7150-davinci`（[6.18 workflow](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20.yml)，`kernel_ref=redmik20_visionox_v6.18.0`，6.18 稳定内核、不打补丁）。master workflow 也支持选 `redmik20_visionox_v6.18.0`，产出同样发布到 `ubuntu-sm7150-davinci`。
+K20 的 master 与 6.18 两个内核由同一个 [Build Ubuntu Server — Redmi K20 [master]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml) workflow 通过 `kernel_ref` 选择构建：
+
+- `kernel_ref=master`（默认）：主线内核（7.4）+ `sm7150/patches` 补丁 → 发布到 `ubuntu-sm7150-davinci-master`；
+- `kernel_ref=redmik20_visionox_v6.18.0`：6.18 稳定内核、不打补丁 → 发布到 `ubuntu-sm7150-davinci`。
 
 按屏幕类型选 `visionox`（维信诺，默认）或 `samsung`（三星）镜像。U-Boot 默认 USB device（gadget）模式，COM15 串口 115200。
 
@@ -121,8 +124,7 @@ fastboot reboot
 ```
 .
 ├── .github/workflows/
-│   ├── build-ubuntu-redmik20-master.yml      # Redmi K20（master 默认 / 6.18 可选）
-│   ├── build-ubuntu-redmik20.yml             # Redmi K20 6.18 独立版（兜底）
+│   ├── build-ubuntu-redmik20-master.yml      # Redmi K20（kernel_ref=master / 6.18，两个 Release）
 │   ├── build-ubuntu-rk3588.yml               # 3588主线uboot镜像（完整整盘）
 │   ├── build-ubuntu-rk3588-update.yml        # RK3588 update.img
 │   └── mi5s.yml                              # Xiaomi Mi 5s
