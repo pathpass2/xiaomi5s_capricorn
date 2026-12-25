@@ -512,8 +512,11 @@ jobs:
               || { echo "::error::console-font.service 未 enable"; exit 1; }
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/fb-restore.service" \
               || { echo "::error::fb-restore.service 未 enable"; exit 1; }
-            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/getty@tty1.service" \
-              || { echo "::error::getty@tty1.service 未 enable"; exit 1; }
+            # getty@.service 的 [Install] 是 WantedBy=getty.target，enable 生成的是 getty.target.wants/
+            sudo test -L "$MNT/etc/systemd/system/getty.target.wants/getty@tty1.service" \
+              || { echo "::error::getty@tty1.service 未 enable（getty.target.wants 缺失）"; exit 1; }
+            sudo test -s "$MNT/etc/systemd/system/getty@tty1.service.d/override.conf" \
+              || { echo "::error::getty@tty1 autologin override 缺失"; exit 1; }
             sudo test ! -L "$MNT/etc/systemd/system/multi-user.target.wants/usb-gadget.service" \
               || { echo "::error::usb-gadget.service 不应 enable（会与内建 g_serial 抢 UDC 使 COM15 消失）"; exit 1; }
             # 非空校验：0 字节文件也算存在，必须额外拦住（img2simg 抢写曾让收尾文件全成 0 字节）
