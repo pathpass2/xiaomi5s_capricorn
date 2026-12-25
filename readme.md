@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | 1 | **Redmi K20**（sm7150 / davinci，master 内核） | `sm7150/` | [Build Ubuntu Server — Redmi K20 [master]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml) | `ubuntu-sm7150-davinci-master` |
 | 2 | **Redmi K20**（sm7150 / davinci，6.18 内核） | `sm7150/` | [Build Ubuntu Server — Redmi K20 [full source build]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20.yml) | `ubuntu-sm7150-davinci` |
-| 3 | **RK3588 EVB4-LP4-V10**（3588 主线 U-Boot 镜像） | `rk3588/` | [Build Ubuntu Server — RK3588 [完整镜像]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588.yml) | `ubuntu-rk3588-evb4` |
+| 3 | **RK3588 EVB4-LP4-V10**（3588主线uboot镜像） | `rk3588/` | [Build Ubuntu Server — 3588主线uboot镜像](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588.yml) | `ubuntu-rk3588-evb4` |
 | 4 | **RK3588 EVB4-LP4-V10**（update.img） | `rk3588/` | [Build Ubuntu Server — RK3588 [update.img]](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588-update.yml) | `ubuntu-rk3588-evb4-update` |
 | 5 | **Xiaomi Mi 5s**（capricorn / MSM8996 Pro） | `mi5s/` | [Build Ubuntu Server — Xiaomi Mi 5s](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/mi5s.yml) | `ubuntu-xiaomi5s_capricorn` |
 
@@ -49,7 +49,7 @@ fastboot reboot
 
 两种固件形态，按需要选择对应 Release 与刷机方式：
 
-**A. 3588 主线 U-Boot 镜像**（`ubuntu-rk3588-evb4`，完整整盘 GPT 镜像）
+**A. 3588主线uboot镜像**（`ubuntu-rk3588-evb4`，完整整盘 GPT 镜像）
 
 资产：`3588-ubuntu{24.04,26.04}.img.zip`（解压得整盘 GPT 镜像：16MiB bootloader + `BOOT` 256MiB + `ROOTFS`）、`MiniLoaderAll.bin`、`ubuntu.cfg`（RKDevTool 导入配置）、`armbian_boot-$KVER.tar.gz`、`rk3588-evb4-lpddr4-v10-boot-$KVER.img`、三个内核 deb、`README.txt`。
 
@@ -88,7 +88,7 @@ fastboot reboot
 | 设备 | 内核 | U-Boot | rootfs |
 |---|---|---|---|
 | Redmi K20 | `pathpass2/linux`：`master`（7.4 + 本仓库补丁）或 `redmik20_visionox_v6.18.0` | `pathpass2/sm7150-uboot` `master` | ubuntu-base 24.04 / 26.04 |
-| RK3588（3588 主线 U-Boot 镜像） | `pathpass2/linux` `master` | `pathpass2/u-boot` `master`（BL31 + DDR） | ubuntu-base 24.04 / 26.04 |
+| RK3588（3588主线uboot镜像） | `pathpass2/linux` `master` | `pathpass2/u-boot` `master`（BL31 + DDR） | ubuntu-base 24.04 / 26.04 |
 | RK3588（update.img） | `pathpass2/linux` `master` | `rockchip-linux/u-boot` `next-dev` | ubuntu-base 24.04 / 26.04 |
 | Mi 5s | `msm8996-mainline/linux` `msm8996-stable-6.19.y`（Clang/LLD） | 设备自带 bootloader，abootimg 组 boot.img | Ubuntu 底包 + 设备 overlay |
 
@@ -123,7 +123,7 @@ fastboot reboot
 ├── .github/workflows/
 │   ├── build-ubuntu-redmik20-master.yml      # Redmi K20（master 默认 / 6.18 可选）
 │   ├── build-ubuntu-redmik20.yml             # Redmi K20 6.18 独立版（兜底）
-│   ├── build-ubuntu-rk3588.yml               # 3588 主线 U-Boot 镜像（完整整盘）
+│   ├── build-ubuntu-rk3588.yml               # 3588主线uboot镜像（完整整盘）
 │   ├── build-ubuntu-rk3588-update.yml        # RK3588 update.img
 │   └── mi5s.yml                              # Xiaomi Mi 5s
 ├── assets/fastfetch/                         # 共用 fastfetch 二进制 + config.jsonc

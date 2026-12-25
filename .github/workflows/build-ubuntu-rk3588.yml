@@ -1,4 +1,4 @@
-name: Build Ubuntu Server — RK3588 EVB4-LP4-V10 [完整镜像]
+name: Build Ubuntu Server — 3588主线uboot镜像
 
 on:
   workflow_dispatch:
@@ -893,7 +893,7 @@ jobs:
             REL_ID=$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
               "$API/releases" \
-              -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
+              -d "{\"tag_name\":\"$TAG\",\"name\":\"3588主线uboot镜像\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" \
               | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
             test -n "$REL_ID" || { echo "::error::create release failed"; exit 1; }
             echo "::notice::created release $REL_ID (was deleted)"
@@ -903,11 +903,11 @@ jobs:
               "$API/releases/$REL_ID" \
               -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
           else
-            echo "::notice::existing release $REL_ID, updating body"
+            echo "::notice::existing release $REL_ID, updating body and name"
             curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/json" -H "Accept: application/vnd.github+json" \
               "$API/releases/$REL_ID" \
-              -d "{\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
+              -d "{\"name\":\"3588主线uboot镜像\",\"body\":$(python3 -c "import json; print(json.dumps(open(\"$BODY_FILE\").read()))")}" > /dev/null
           fi
 
       - name: Upload release (gh CLI; ensure step already created release)
