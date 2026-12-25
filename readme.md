@@ -107,7 +107,8 @@ fastboot reboot
 **三台设备共用**
 - 登录自动运行 `fastfetch`（root / `pathpass2` 两账户），盲文点阵 ASCII 图 + 自定义五色配色；
 - 中文 locale（`zh_CN.UTF-8`）、时区 `Asia/Shanghai`、虚拟终端大字号/盲文字体；
-- 音量下键切换 `buffyboard` 屏幕虚拟键盘，开机自动扩容 rootfs、`chrony` 校时、SSH / NetworkManager / 蓝牙自启。
+- 音量下键切换 `buffyboard` 屏幕虚拟键盘，开机自动扩容 rootfs、`chrony` 校时、SSH / NetworkManager / 蓝牙自启；
+- 预装 `util-linux-extra`、`wget`、Docker CE 与最新版 `docker-compose`（aarch64 可执行文件），`pathpass2` 已加入 `docker` 组，可直接运行 `docker` / `docker-compose` 命令。
 
 **Redmi K20 专属**
 - 电源键短按息屏/亮屏（`kb-toggle` + `screenctl`）、长按 3 秒关机；`fb-restore` / `fb-boot-console` 保证 7.4 冷启动与亮屏时 DPU encoder 正确使能；

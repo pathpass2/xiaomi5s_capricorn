@@ -50,7 +50,7 @@ apt_install_retry \
   bluez bluez-tools bluetooth \
   linux-base kmod initramfs-tools \
   usbutils i2c-tools ethtool net-tools iputils-ping pciutils \
-  chrony htop fdisk \
+  chrony htop fdisk util-linux-extra \
   lrzsz device-tree-compiler \
   libpam-systemd zip unzip bzip2 busybox ncurses-term \
   libinih1 language-pack-zh-hans apt-transport-https software-properties-common \
@@ -118,6 +118,16 @@ rm -f /tmp/docker.gpg
 echo "deb [arch=arm64] $DOCKER_REPO noble stable" > /etc/apt/sources.list.d/docker.list
 apt_update_retry
 apt_install_retry docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# 独立 docker-compose 命令（最新 aarch64 静态二进制，与 `docker compose` 插件并存）
+curl -fsSL --retry 5 --connect-timeout 30 \
+  -o /usr/local/bin/docker-compose \
+  "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
+  || { echo "::error::docker-compose-linux-aarch64 下载失败"; exit 1; }
+chmod 755 /usr/local/bin/docker-compose
+[ "$(stat -c%s /usr/local/bin/docker-compose)" -gt 10000000 ] \
+  || { echo "::error::docker-compose 文件过小"; exit 1; }
+head -c 4 /usr/local/bin/docker-compose | od -An -tx1 | grep -q '7f 45 4c 46' \
+  || { echo "::error::docker-compose 不是 ELF 可执行文件"; exit 1; }
 
 echo "=========== 内核 deb 包（小米5s 方法：dpkg 安装 headers/image/libc-dev）==========="
 # 顺序参考 mi5s：先 libc-dev，再 image，最后 headers
@@ -164,7 +174,7 @@ echo "=========== 用户与登录 ==========="
 if ! id "$USER_NAME" >/dev/null 2>&1; then useradd -m -s /bin/bash "$USER_NAME"; fi
 echo "${USER_NAME}:1234" | chpasswd
 echo "root:1234" | chpasswd
-for g in sudo video input audio dialout plugdev; do
+for g in sudo video input audio dialout plugdev docker; do
   getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
 done
 echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USER_NAME}"
@@ -405,6 +415,7 @@ echo "swap disabled: zram-tools purged, swap.target/zramswap masked, no swap in 
 echo "=========== 断言 ==========="
 for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
          /usr/bin/growpart /usr/bin/rz /usr/bin/sz /usr/bin/dtc /usr/bin/docker \
+         /usr/local/bin/docker-compose \
          /usr/bin/hciconfig /usr/bin/lspci \
          /usr/lib/android-sdk/platform-tools/adbd \
          /usr/lib/systemd/system/adbd.service \
@@ -418,6 +429,13 @@ for f in /lib/modules/"$KVER" /boot/initrd.img-"$KVER" /usr/sbin/init \
          /etc/profile.d/zz-console-locale.sh; do
   [ -e "$f" ] || { echo "missing $f"; exit 1; }
 done
+for p in util-linux-extra wget docker-ce; do
+  dpkg -s "$p" >/dev/null 2>&1 || { echo "::error::缺包 $p"; exit 1; }
+done
+getent group docker >/dev/null || { echo "::error::docker 组不存在"; exit 1; }
+id -nG "$USER_NAME" | grep -qw docker || { echo "::error::$USER_NAME 未加入 docker 组"; exit 1; }
+[ -x /usr/local/bin/docker-compose ] && [ "$(stat -c%s /usr/local/bin/docker-compose)" -gt 10000000 ] \
+  || { echo "::error::docker-compose 不可执行或文件异常"; exit 1; }
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::含 Braille 的 Lat15-VGA32x16.psf.gz 异常"; exit 1; }
 test -L /etc/systemd/system/multi-user.target.wants/console-font.service \

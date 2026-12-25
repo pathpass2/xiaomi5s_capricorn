@@ -102,7 +102,7 @@ apt_update_retry
 apt_install_retry \
     locales \
     console-setup kbd fonts-dejavu \
-    sudo vim git vsftpd nano less \
+    sudo vim git vsftpd nano less wget util-linux-extra \
     curl lrzsz psmisc ca-certificates \
     openssh-server openssh-client \
     net-tools ethtool ifupdown iputils-ping \
@@ -132,6 +132,17 @@ echo "deb [arch=arm64] https://mirrors.ustc.edu.cn/docker-ce/linux/ubuntu noble 
 # 更新源并安装 Docker
 apt_update_retry
 apt_install_retry docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# 独立 docker-compose 命令（最新 aarch64 静态二进制，与 `docker compose` 插件并存）
+curl -fsSL --retry 5 --connect-timeout 30 \
+    -o /usr/local/bin/docker-compose \
+    "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
+    || { echo "::error::docker-compose-linux-aarch64 下载失败"; exit 1; }
+chmod 755 /usr/local/bin/docker-compose
+[ "$(stat -c%s /usr/local/bin/docker-compose)" -gt 10000000 ] \
+    || { echo "::error::docker-compose 文件过小"; exit 1; }
+head -c 4 /usr/local/bin/docker-compose | od -An -tx1 | grep -q '7f 45 4c 46' \
+    || { echo "::error::docker-compose 不是 ELF 可执行文件"; exit 1; }
 
 # ---------------------------------------------------------------------------
 echo "=============== locale ==============="
@@ -165,7 +176,7 @@ echo "${USERNAME}:1234" | chpasswd
 echo "root:1234" | chpasswd
 
 # 加入 sudo 组
-for g in sudo video input audio dialout plugdev; do
+for g in sudo video input audio dialout plugdev docker; do
     if getent group "$g" >/dev/null; then
         usermod -aG "$g" "$USERNAME"
     else
@@ -328,6 +339,14 @@ echo "=============== 清理 ==============="
 # hciconfig(bluez) / lspci(pciutils) 必须可用
 command -v hciconfig >/dev/null && command -v lspci >/dev/null \
   || { echo "::error::hciconfig 或 lspci 缺失（bluez / pciutils）"; exit 1; }
+
+for p in util-linux-extra wget docker-ce; do
+    dpkg -s "$p" >/dev/null 2>&1 || { echo "::error::缺包 $p"; exit 1; }
+done
+getent group docker >/dev/null || { echo "::error::docker 组不存在"; exit 1; }
+id -nG "$USERNAME" | grep -qw docker || { echo "::error::$USERNAME 未加入 docker 组"; exit 1; }
+[ -x /usr/local/bin/docker-compose ] && [ "$(stat -c%s /usr/local/bin/docker-compose)" -gt 10000000 ] \
+    || { echo "::error::docker-compose 不可执行或文件异常"; exit 1; }
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
