@@ -465,7 +465,7 @@ jobs:
             # overlay 来自 runner checkout，owner 是 runner(1001)：systemd 忽略非 root 拥有的 unit
             # （实测设备上 grow-rootfs/quiet-console 等 .service owner 1001:1001 被当作 masked），必须 chown 回 root
             sudo chown -R 0:0 "$MNT/etc/default" "$MNT/etc/modules-load.d" "$MNT/etc/systemd/system" \
-              "$MNT/etc/systemd/logind.conf.d" "$MNT/etc/profile.d" "$MNT/etc/console-keys.kmap" \
+              "$MNT/etc/systemd/journald.conf.d" "$MNT/etc/systemd/logind.conf.d" "$MNT/etc/profile.d" "$MNT/etc/console-keys.kmap" \
               "$MNT/usr/bin/buffyboard" "$MNT/usr/local/src" "$MNT/usr/local/bin" "$MNT/usr/local/sbin"
 
             sudo cp "$RUNNER_TEMP/configure-chroot.sh" "$MNT/tmp/"
@@ -496,8 +496,8 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
-            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service fb-restore.service getty@tty1.service console-keys.service 2>/dev/null \
-              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font / fb-restore / getty@tty1 enable 失败"; exit 1; }
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service fb-restore.service getty@tty1.service console-keys.service kmsg-console.service 2>/dev/null \
+              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font / fb-restore / getty@tty1 / kmsg-console enable 失败"; exit 1; }
             # wants 下是绝对路径软链（-> /etc/systemd/system/*.service），test -e 会跟随软链
             # 按 runner 宿主根目录解析（宿主无该文件）而误报失败；test -L 只校验软链本身。
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
@@ -519,12 +519,16 @@ jobs:
               || { echo "::error::getty@tty1 autologin override 缺失"; exit 1; }
             sudo test ! -L "$MNT/etc/systemd/system/multi-user.target.wants/usb-gadget.service" \
               || { echo "::error::usb-gadget.service 不应 enable（会与内建 g_serial 抢 UDC 使 COM15 消失）"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kmsg-console.service" \
+              || { echo "::error::kmsg-console.service 未 enable"; exit 1; }
             # 非空校验：0 字节文件也算存在，必须额外拦住（img2simg 抢写曾让收尾文件全成 0 字节）
             for f in "$MNT/usr/bin/fastfetch" "$MNT/root/.config/fastfetch/ascii/ascii_1.txt" \
                      "$MNT/usr/local/sbin/grow-rootfs.sh" "$MNT/etc/systemd/system/grow-rootfs.service" \
                      "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
                      "$MNT/etc/systemd/system/fb-restore.service" "$MNT/usr/local/bin/fb-restore" \
                      "$MNT/usr/local/sbin/fb-boot-console.sh" \
+                     "$MNT/usr/local/sbin/kmsg-console.sh" "$MNT/etc/systemd/system/kmsg-console.service" \
+                     "$MNT/etc/systemd/journald.conf.d/10-console.conf" \
                      "$MNT/usr/local/bin/kb-toggle" "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" \
                      "$MNT/etc/console-keys.kmap" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/etc/systemd/logind.conf.d/10-powerkey.conf" \
@@ -534,6 +538,8 @@ jobs:
             for f in "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
                      "$MNT/etc/systemd/system/fb-restore.service" "$MNT/usr/local/bin/fb-restore" \
                      "$MNT/usr/local/sbin/fb-boot-console.sh" \
+                     "$MNT/usr/local/sbin/kmsg-console.sh" "$MNT/etc/systemd/system/kmsg-console.service" \
+                     "$MNT/etc/systemd/journald.conf.d/10-console.conf" \
                      "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
                      "$MNT/etc/systemd/system/buffyboard.service" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" "$MNT/etc/console-keys.kmap" \
@@ -692,8 +698,6 @@ jobs:
           cat <<'RELBODY' | sed 's/^[[:space:]]\{0,\}//' > "$BODY_FILE"
 
             Ubuntu ARM64 Server for **Redmi K20 / sm7150 / davinci**，默认维信诺屏。内核与 U-Boot 从主线源码在本 workflow 内编译。**rootfs 版本按 `rootfs_versions` 选择构建（默认两个都出），共用同一套 boot/U-Boot，同一个 Release。**
-
-            > 本 workflow 已完全顶替原 6.18 workflow：`kernel_ref=master` 发布到独立 tag `ubuntu-sm7150-davinci-master`；`kernel_ref=redmik20_visionox_v6.18.0` 时内核源码/cmdline/产物与原 6.18 workflow 一致（不打补丁、保留 ttyMSM0/ttyGS0 串口 console），发布到 `ubuntu-sm7150-davinci`。
 
             ## 登录信息
 

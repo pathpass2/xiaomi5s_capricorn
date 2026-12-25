@@ -1,0 +1,12 @@
+[Unit]
+Description=Forward kernel messages (err/warn) to COM15 /dev/ttyGS0 in userspace
+After=serial-getty@ttyGS0.service
+ConditionPathExists=/dev/ttyGS0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/kmsg-console.sh
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

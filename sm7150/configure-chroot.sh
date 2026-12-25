@@ -376,6 +376,7 @@ systemctl enable fb-restore.service
 systemctl enable getty@tty1.service
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
+chmod 755 /usr/local/sbin/kmsg-console.sh
 chmod 755 /usr/bin/buffyboard
 # 息屏/假亮时按音量下要先真正点亮屏幕（screenctl on，含 fb-restore）再画键盘
 grep -q '^ExecStartPre=-/usr/local/bin/screenctl wake$' /etc/systemd/system/buffyboard.service \
@@ -448,6 +449,9 @@ for f in /etc/motd \
          /etc/systemd/system/quiet-console.service \
          /etc/systemd/system/console-font.service \
          /etc/systemd/system/fb-restore.service \
+         /etc/systemd/system/kmsg-console.service \
+         /etc/systemd/journald.conf.d/10-console.conf \
+         /usr/local/sbin/kmsg-console.sh \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
          /etc/profile.d/zz-console-locale.sh \
