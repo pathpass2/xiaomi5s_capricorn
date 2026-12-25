@@ -1,121 +1,143 @@
-# Ubuntu Server 移植集（三台设备）
+# Ubuntu Server 移植集（三台 ARM64 设备）
 
-本仓库为三台 ARM64 设备提供 **Ubuntu Server** 的一键构建流水线（GitHub Actions）：
-内核、U-Boot、rootfs 全部源码编译，产出可直接刷机的完整镜像。
+本仓库为三台 ARM64 设备提供 **Ubuntu Server** 的一键构建流水线（GitHub Actions）。内核、U-Boot、rootfs 均在 Actions 内从源码编译，产出可直接刷机的完整镜像，并发布到 Releases。
 
-| 设备 | 目录 | Workflow | 刷机方式 |
+默认账户：`pathpass2` / `root`，密码 `1234`（sudo 免密，允许 root SSH 登录）。三台设备均提供 Ubuntu **24.04 (noble)** / **26.04 (resolute)** 两版 rootfs，可二选一或同时构建。
+
+## 设备与流水线总览
+
+| 设备 | 目录 | Workflow | Release Tag |
 |---|---|---|---|
-| **Xiaomi Mi 5s**（capricorn / MSM8996 Pro） | `mi5s/` | [mi5s](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/mi5s.yml) | fastboot（boot.img + rootfs.img） |
-| **Redmi K20**（sm7150 / davinci） | `sm7150/` | [Build Ubuntu Server — Redmi K20](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20.yml) | fastboot（按屏选 visionox/samsung 镜像） |
-| **RK3588 EVB4-LP4-V10** | `rk3588/` | [Build Ubuntu Server — RK3588](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588.yml) | 瑞芯微 upgrade tool（整盘 img 分卷） |
+| **Redmi K20**（sm7150 / davinci，维信诺/三星屏） | `sm7150/` | [Redmi K20 master](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20-master.yml) · [Redmi K20 6.18](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-redmik20.yml) | `ubuntu-sm7150-davinci-master`（master 内核）<br>`ubuntu-sm7150-davinci`（6.18 内核） |
+| **RK3588 EVB4-LP4-V10** | `rk3588/` | [RK3588 完整镜像](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588.yml) · [RK3588 update.img](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/build-ubuntu-rk3588-update.yml) | `ubuntu-rk3588-evb4`<br>`ubuntu-rk3588-evb4-update` |
+| **Xiaomi Mi 5s**（capricorn / MSM8996 Pro） | `mi5s/` | [Mi 5s](https://github.com/pathpass2/xiaomi5s_capricorn/actions/workflows/mi5s.yml) | `ubuntu-xiaomi5s_capricorn` |
 
-三台设备共用的东西放在 `assets/fastfetch/`（登录自动显示的系统信息）。
+共用资源在 `assets/fastfetch/`（登录自动显示的 fastfetch 二进制与配置）。
 
 ---
 
-## 一、快速上手（刷机用户）
+## 一、刷机指南
 
-### Xiaomi Mi 5s
-1. Actions → **mi5s** → **Run workflow**（默认参数即可：capricorn / 6.19.y / clang）；
-2. 等构建完成，下载 Release 资产：
-   - `boot.img`：内核 + initrd（fastboot 刷入 boot 分区）；
-   - `rootfs-24.04.zip` / `rootfs-26.04.zip`：Ubuntu 24.04 / 26.04 rootfs（GitHub 单文件 2GB 上限故压缩；刷前 `unzip` 得 rootfs.img）；
-   - 三个内核 deb 包（`linux-headers` / `linux-image` / `linux-libc-dev`，`dpkg -i` 手动更新用）。
-3. 刷机：
-   ```
-   unzip rootfs-24.04.zip     # 或 rootfs-26.04.zip，得到 rootfs.img
+### Redmi K20（sm7150 / davinci）
 
-   # 登录：账户 pathpass2 / root，密码 1234
-   fastboot flash boot  boot.img
-   fastboot flash userdata rootfs.img
-   fastboot reboot
-   ```
+在 Actions 选 **Build Ubuntu Server — Redmi K20 (sm7150 / davinci) [master default / 6.18 selectable]**，`kernel_ref` 默认 `master`（主线内核 + `sm7150/patches` 补丁，发布到 `ubuntu-sm7150-davinci-master`）；选 `redmik20_visionox_v6.18.0` 则使用 6.18 稳定内核、不打补丁，发布到 `ubuntu-sm7150-davinci`。原 6.18 独立 workflow 保留作兜底。
 
-### Redmi K20（sm7150）
-1. Actions → **Build Ubuntu Server — Redmi K20** → **Run workflow**；
-2. 下载 Release 资产（按屏选）：
-   - `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区（systemd-boot，各自激活自己的 dtb）；
-   - `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：U-Boot（fastboot 刷 boot 分区）；
-   - `ubuntu-{24.04,26.04}-server-sm7150-davinci-rootfs.img`：rootfs；
-   - 三个内核 deb 包。
-3. 刷机（fastboot，U-Boot 默认 USB device 模式）：
-   ```
-   fastboot erase dtbo
-   fastboot flash boot  u-boot-sm7150-xiaomi-davinci-<屏>.img
-   fastboot flash cache boot-sm7150-davinci-<屏>.img
-   fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
-   fastboot reboot
-   ```
+按屏幕类型选 `visionox`（维信诺，默认）或 `samsung`（三星）镜像。U-Boot 默认 USB device（gadget）模式，COM15 串口 115200。
+
+Release 资产：
+- `boot-sm7150-davinci-{visionox,samsung}.img`：boot 分区（systemd-boot，按屏激活对应 dtb）
+- `u-boot-sm7150-xiaomi-davinci-{visionox,samsung}.img`：U-Boot 镜像
+- `ubuntu-{24.04,26.04}-server-sm7150-davinci-rootfs.img.zip`：rootfs（需 `unzip` 解压；超 2GiB 会带 `.z01` 分卷，`unzip` 自动合并）
+- `$KVER-modules.tar.gz`：与本次内核同编译的模块包（WiFi/蓝牙等驱动）
+- `linux-headers-*.deb` / `linux-image-*.deb` / `linux-libc-dev-*.deb`：内核 deb 包
+
+以下以**维信诺屏（visionox）**为例，三星屏把文件名中的 `visionox` 换成 `samsung` 即可：
+
+```bash
+unzip ubuntu-24.04-server-sm7150-davinci-rootfs.img.zip   # 或 26.04
+
+fastboot erase dtbo
+fastboot flash boot  u-boot-sm7150-xiaomi-davinci-visionox.img
+fastboot flash cache boot-sm7150-davinci-visionox.img
+fastboot flash userdata ubuntu-24.04-server-sm7150-davinci-rootfs.img
+fastboot reboot
+```
 
 ### RK3588 EVB4-LP4-V10
-1. Actions → **Build Ubuntu Server — RK3588** → **Run workflow**；
-2. 下载 Release 资产：
-   - `3588-ubuntu{24.04,26.04}.img.part*`：完整整盘镜像（GPT：bootloader + BOOT 分区 + ROOTFS 分区），先合并分卷 `cat *.part* > 3588-ubuntu24.04.img`；
-   - `MiniLoaderAll.bin`：瑞芯微 Loader 模式初始化镜像；
-   - 三个内核 deb 包。
-3. 刷机（瑞芯微 upgrade tool / rkdeveloptool，Loader 模式）：
-   ```
-   rkdeveloptool db MiniLoaderAll.bin
-   rkdeveloptool wl 0 3588-ubuntu24.04.img
-   rkdeveloptool rd
-   ```
 
-**通用说明**
-- 默认用户 `pathpass2`，密码见构建时的 `ROOTFS_PASSWORD` secret（未设置则 `1234`）；
-- rootfs 已集成 **fastfetch**（root / pathpass2 两账户登录自动显示）、内核模块与固件；
-- 超 2GiB 的 rootfs 自动压缩（`.xz`/`.gz`）或分卷（`.part*`，`cat` 合并），刷前处理。
+两种固件形态，按需要选择对应 Release 与刷机方式：
+
+**A. 完整整盘镜像**（`ubuntu-rk3588-evb4`）
+
+资产：`3588-ubuntu{24.04,26.04}.img.zip`（解压得整盘 GPT 镜像：16MiB bootloader + `BOOT` 256MiB + `ROOTFS`）、`MiniLoaderAll.bin`、`ubuntu.cfg`（RKDevTool 导入配置）、`armbian_boot-$KVER.tar.gz`、`rk3588-evb4-lpddr4-v10-boot-$KVER.img`、三个内核 deb、`README.txt`。
+
+```bash
+unzip 3588-ubuntu24.04.img.zip      # 分卷则先 cat 3588-ubuntu24.04.img.zip.part* > 3588-ubuntu24.04.img.zip
+rkdeveloptool db MiniLoaderAll.bin
+rkdeveloptool wl 0 3588-ubuntu24.04.img
+rkdeveloptool rd
+```
+
+Windows 也可把 `ubuntu.cfg`、`MiniLoaderAll.bin` 与解压后的镜像放同一目录，在 RKDevTool「下载镜像」页「导入配置」→「路径转换」→ 勾选「强制按地址写」后执行。
+
+**B. Android 风格 update.img**（`ubuntu-rk3588-evb4-update`）
+
+资产：`RK3588-ubuntu{24.04,26.04}-update.img.zip`、`rootfs-{24.04,26.04}.img[.zip]`（可单独 dd 到 rootfs 分区）、`boot.img`、`uboot.img`、`MiniLoaderAll.bin`、`ubuntu.cfg`、三个内核 deb。
+
+Windows 用 RKDevTool「升级固件」选择解压后的 `update.img`；Linux 用 `upgrade_tool UF RK3588-ubuntu24.04-update.img`。也可按 `ubuntu.cfg` 分分区刷写。
+
+### Xiaomi Mi 5s（capricorn）
+
+在 Actions 选 **mi5s**，可配置内核分支（默认 `msm8996-stable-6.19.y`）、CJKTTY 补丁、固件、Clang 编译器。资产：`boot.img`（内核 + initrd）、`rootfs-{24.04,26.04}.zip`、`modules.tar.gz`、`Image.gz`、`dtb.tar.gz`、内核 deb 与 headers tar.gz。
+
+```bash
+unzip rootfs-24.04.zip          # 或 rootfs-26.04.zip，得到 rootfs.img
+fastboot flash boot  boot.img
+fastboot flash userdata rootfs.img
+fastboot reboot
+```
+
+> 超过 GitHub 单文件 2GiB 限制的资产会自动压缩或分卷（`.zip.part*` / `.z01`），先 `cat *.part* > <文件名>` 合并、`unzip` 解压后再刷。
 
 ---
 
-## 二、构建流程
-
-每台设备一个独立 workflow（互不依赖，可并行触发）：
+## 二、构建来源与参数
 
 | 设备 | 内核 | U-Boot | rootfs |
 |---|---|---|---|
-| Mi 5s | msm8996-mainline/linux `msm8996-stable-6.19.y`（clang 19 + LLD） | —（设备自带 bootloader，abootimg 组 boot.img） | 基于固定 release 的 Ubuntu 22.04 rootfs.img |
-| Redmi K20 | sm7150-mainline/linux `v7.1_rc3`（gcc） | sm7150-mainline/u-boot `tauchgang`（EFI stub 引导，visionox/samsung 两版） | ubuntu-base（24.04 + 26.04 两版） |
-| RK3588 | pathpass2/linux `master`（rk3588_defconfig） | pathpass2/u-boot `master`（BL31 + DDR TPL v1.11） | ubuntu-base（24.04 + 26.04 两版） |
+| Redmi K20 | `pathpass2/linux`：`master`（7.4 + 本仓库补丁）或 `redmik20_visionox_v6.18.0` | `pathpass2/sm7150-uboot` `master` | ubuntu-base 24.04 / 26.04 |
+| RK3588（完整镜像） | `pathpass2/linux` `master` | `pathpass2/u-boot` `master`（BL31 + DDR） | ubuntu-base 24.04 / 26.04 |
+| RK3588（update.img） | `pathpass2/linux` `master` | `rockchip-linux/u-boot` `next-dev` | ubuntu-base 24.04 / 26.04 |
+| Mi 5s | `msm8996-mainline/linux` `msm8996-stable-6.19.y`（Clang/LLD） | 设备自带 bootloader，abootimg 组 boot.img | Ubuntu 底包 + 设备 overlay |
 
-- **headers 安装**：三台设备都用小米5s 的方法——`make bindeb-pkg` 产出正规 deb，rootfs 内 `dpkg -i` 安装（`/usr/src/linux-headers-*` 供编译第三方模块），deb 同时作为 Release 资产上传；
-- **RK3588 引导**：armbian 式 extlinux/boot.scr（dtb 已编辑移除 mmcblk0p3 厂商分区引用），整盘 GPT 镜像；
-- **Redmi K20**：boot.img 按屏（visionox / samsung）分两份，各自激活自己的 dtb。
+所有 workflow 均为手动 `workflow_dispatch`（mi5s 另支持 `repository_dispatch`），互不依赖、可并行触发。通用输入：`rootfs_versions`（`24.04+26.04` / `24.04` / `26.04`）、`kernel_ref`、`uboot_ref`、`apt_mirror`。
+
+- 工具链统一使用 ARM GNU 14.2（`aarch64-none-linux-gnu-`）；内核 deb 用 `make bindeb-pkg` 生成，与 Release 一同上传，rootfs 内已安装配套 headers 供编译第三方模块。
+- Redmi K20 默认内核 cmdline 仅 `console=tty0 loglevel=4`；COM15 的 `g_serial` 由内核内建提供，内核 err/warn 与 systemd 日志通过用户空间服务转发，不注册 `ttyGS0` 为内核 console。
 
 ---
 
-## 三、仓库结构
+## 三、设备端功能
+
+**三台设备共用**
+- 登录自动运行 `fastfetch`（root / `pathpass2` 两账户），盲文点阵 ASCII 图 + 自定义五色配色；
+- 中文 locale（`zh_CN.UTF-8`）、时区 `Asia/Shanghai`、虚拟终端大字号/盲文字体；
+- 音量下键切换 `buffyboard` 屏幕虚拟键盘，开机自动扩容 rootfs、`chrony` 校时、SSH / NetworkManager / 蓝牙自启。
+
+**Redmi K20 专属**
+- 电源键短按息屏/亮屏（`kb-toggle` + `screenctl`）、长按 3 秒关机；`fb-restore` / `fb-boot-console` 保证 7.4 冷启动与亮屏时 DPU encoder 正确使能；
+- WiFi WCN3990（配 `qrtr-ns` / `rmtfs` / `pd-mapper` / `tqftpserv`）、蓝牙 WCN3990（含 `bootmac` 与设备树补丁）；
+- 内建 `g_serial` 提供 COM15（115200），`kmsg-console.service` + journald 转发把内核/系统日志送到串口。
+
+**RK3588 专属**
+- armbian 风格 `BOOT` 分区与 `extlinux`/`boot.scr` 引导，AP6275P WiFi 固件本地化，模块不压缩。
+
+---
+
+## 四、仓库结构
 
 ```
-repo/
+.
 ├── .github/workflows/
-│   ├── mi5s.yml                    # Xiaomi Mi 5s 构建
-│   ├── build-ubuntu-redmik20.yml   # Redmi K20 (sm7150) 构建
-│   └── build-ubuntu-rk3588.yml     # RK3588 EVB4 构建
-├── assets/
-│   └── fastfetch/                  # 三台共用：arm64 二进制 + config.jsonc + ascii logo
-├── mi5s/                           # Xiaomi Mi 5s
-│   ├── firmware/                   # qcom 固件（a225/a300/a330/a420/a506…）
-│   ├── patch/                      # CJKTTY + capricorn 设备树/摄像头补丁
-│   ├── camera-config/              # imx378 / ov4689 摄像头 tuning
-│   ├── capricorn_defconfig
-│   ├── apply.sh / mkboot.sh 等旧脚本
-│   ├── img/                          # 摄像头演示图
-│   └── overlay/ + usr/ + scripts/ + eg/   # 设备端工具（hkdm / buffyboard / console-keys）
-├── sm7150/                         # Redmi K20
-│   ├── bootaa64.efi                # systemd-boot EFI 加载器
-│   └── pmos.conf                   # boot 分区 loader 配置
-└── rk3588/                         # RK3588 EVB4
-    ├── MiniLoaderAll.bin            # 瑞芯微 Loader 初始化镜像
-    ├── armbianEnv.txt / boot.cmd / boot.scr   # armbian 引导
-    ├── extlinux.conf / fstab
-    ├── firmware/                    # tspi 固件（本地化：AP6275P WiFi + rk3566 brcmfmac）
-    └── scripts/
+│   ├── build-ubuntu-redmik20-master.yml      # Redmi K20（master 默认 / 6.18 可选）
+│   ├── build-ubuntu-redmik20.yml             # Redmi K20 6.18 独立版（兜底）
+│   ├── build-ubuntu-rk3588.yml               # RK3588 完整整盘镜像
+│   ├── build-ubuntu-rk3588-update.yml        # RK3588 update.img
+│   └── mi5s.yml                              # Xiaomi Mi 5s
+├── assets/fastfetch/                         # 共用 fastfetch 二进制 + config.jsonc
+├── sm7150/
+│   ├── configure-chroot.sh                   # rootfs 配置与收尾断言
+│   ├── sm7150_defconfig / patches/           # 内核配置与设备树/蓝牙补丁
+│   ├── bootaa64.efi / pmos.conf              # systemd-boot 引导
+│   ├── consolefonts/ / wifi-debs/            # 盲文字体、WiFi 用户空间 deb
+│   └── overlay/                              # screenctl、kb-toggle、fb-restore、kmsg-console、buffyboard 等服务与源码
+├── rk3588/                                   # bootloader、firmware、引导与脚本
+└── mi5s/                                     # defconfig、firmware、摄像头 tuning、补丁与设备端工具
 ```
 
 ---
 
-## 四、致谢
+## 五、致谢
 
-- 内核主线社区（ msm8996 / sm7150 / rk3588 upstream）；
-- [kschen202115/Port_Debian_for_capricorn](https://github.com/kschen202115/Port_Debian_for_capricorn)（小米5s 移植起点）；
-- armbian 社区（rk3588 引导文件参考）。
+- Linux 主线及 msm8996 / sm7150 / rk3588 上游社区；
+- armbian 社区（RK3588 引导文件参考）。
