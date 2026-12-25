@@ -217,8 +217,10 @@ done
 locale-gen
 update-locale LANG=zh_CN.UTF-8 LC_TIME=zh_CN.UTF-8
 
-# USB gadget composite（U-Boot USB device 模式：PC 连接走 configfs）
-# configfs acm.usb0（ttyGS0，console/SSH 入口）——内核不再内建 g_serial（会抢占 UDC 导致 g1 绑定失败）
+# USB gadget：COM15（VID_0525&PID_A4A7，/dev/ttyGS0）由内核内建 g_serial 在 boot 阶段
+# 占用 UDC 提供，实测稳定。12-24 曾尝试禁用 g_serial 改走 configfs g1（VID_1D6B&PID_0104），
+# 结果 Windows 上 usbccgp CM_PROB_FAILED_START，COM15/USB 串口全部消失；故保留下面的
+# configfs 脚本备用但**不再 enable usb-gadget.service**，避免与 g_serial 抢 UDC。
 cat > /usr/local/sbin/usb-gadget.sh <<'UGAD'
 #!/bin/sh
 set -e
@@ -264,7 +266,8 @@ UGSVC
 
 echo "=========== 开机自启 ==========="
 systemctl disable systemd-timesyncd 2>/dev/null || true
-systemctl enable ssh NetworkManager chrony bluetooth.service usb-gadget.service console-keys.service serial-getty@ttyGS0.service
+systemctl disable usb-gadget.service 2>/dev/null || true
+systemctl enable ssh NetworkManager chrony bluetooth.service console-keys.service serial-getty@ttyGS0.service
 for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac-bluetooth.service; do
   systemctl enable "$s" 2>/dev/null || true
 done
@@ -350,6 +353,23 @@ chmod 755 /usr/local/bin/kb-toggle
 test -f /usr/local/src/fb-restore.c || { echo "::error::缺 fb-restore.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/fb-restore /usr/local/src/fb-restore.c
 chmod 755 /usr/local/bin/fb-restore
+# 7.4 冷启动：用户空间切控制台/加载字体后 DPU encoder 可能停在 disabled（sysfs on 但黑屏），
+# 开机在字体加载后强制一次完整 fb_set_var(FB_ACTIVATE_FORCE) modeset，保证 tty1 内容可见。
+cat > /etc/systemd/system/fb-restore.service <<'FBRSVC'
+[Unit]
+Description=Force full fbdev modeset on boot (re-enable DPU encoder)
+After=console-font.service systemd-vconsole-setup.service
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/local/bin/fb-restore
+
+[Install]
+WantedBy=multi-user.target
+FBRSVC
+systemctl enable fb-restore.service
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/bin/buffyboard
@@ -423,6 +443,7 @@ for f in /etc/motd \
          /etc/modules-load.d/uinput.conf /etc/modules-load.d/qcom-wdt.conf \
          /etc/systemd/system/quiet-console.service \
          /etc/systemd/system/console-font.service \
+         /etc/systemd/system/fb-restore.service \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
          /etc/profile.d/zz-console-locale.sh \
