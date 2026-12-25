@@ -353,23 +353,27 @@ chmod 755 /usr/local/bin/kb-toggle
 test -f /usr/local/src/fb-restore.c || { echo "::error::缺 fb-restore.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/fb-restore /usr/local/src/fb-restore.c
 chmod 755 /usr/local/bin/fb-restore
+chmod 755 /usr/local/sbin/fb-boot-console.sh
 # 7.4 冷启动：用户空间切控制台/加载字体后 DPU encoder 可能停在 disabled（sysfs on 但黑屏），
-# 开机在字体加载后强制一次完整 fb_set_var(FB_ACTIVATE_FORCE) modeset，保证 tty1 内容可见。
+# 且 fbcon 偶发未绑定到 fb0；开机做控制台自检 + 必要时重新 bind fbcon + 一次完整
+# fb_set_var(FB_ACTIVATE_FORCE) modeset，结果写入 /var/log/fb-boot-console.log。
 cat > /etc/systemd/system/fb-restore.service <<'FBRSVC'
 [Unit]
-Description=Force full fbdev modeset on boot (re-enable DPU encoder)
-After=console-font.service systemd-vconsole-setup.service
+Description=Boot console self-check and force full fbdev modeset
+After=console-font.service console-keys.service systemd-vconsole-setup.service
 ConditionPathExists=/dev/fb0
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=-/usr/local/bin/fb-restore
+ExecStart=-/usr/local/sbin/fb-boot-console.sh
 
 [Install]
 WantedBy=multi-user.target
 FBRSVC
 systemctl enable fb-restore.service
+# 显式确保 tty1 自动登录 getty 启用（screen 控制台入口）
+systemctl enable getty@tty1.service
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/bin/buffyboard
@@ -455,7 +459,7 @@ done
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
 for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
-         /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
+         /usr/local/sbin/fb-boot-console.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/bin/fastfetch)" -gt 100000 ] || { echo "::error::fastfetch 大小异常"; exit 1; }

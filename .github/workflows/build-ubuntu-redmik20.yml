@@ -461,8 +461,8 @@ jobs:
             # 音量下键切虚拟键盘：kb-toggle 守护开机自启（收到 KEY_VOLUMEDOWN 按下沿
             # 切换 buffyboard.service）；buffyboard 本身按需启停，不自启（同 mi5s）
             # 不再用 || true 吞失败：enable 后校验 wants 软链，缺失直接构建失败
-            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service fb-restore.service console-keys.service 2>/dev/null \
-              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font / fb-restore enable 失败"; exit 1; }
+            sudo chroot "$MNT" systemctl enable kb-toggle.service grow-rootfs.service quiet-console.service console-font.service fb-restore.service getty@tty1.service console-keys.service 2>/dev/null \
+              || { echo "::error::kb-toggle / grow-rootfs / quiet-console / console-font / fb-restore / getty@tty1 enable 失败"; exit 1; }
             # wants 下是绝对路径软链（-> /etc/systemd/system/*.service），test -e 会跟随软链
             # 按 runner 宿主根目录解析（宿主无该文件）而误报失败；test -L 只校验软链本身。
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/kb-toggle.service" \
@@ -477,6 +477,8 @@ jobs:
               || { echo "::error::console-font.service 未 enable"; exit 1; }
             sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/fb-restore.service" \
               || { echo "::error::fb-restore.service 未 enable"; exit 1; }
+            sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/getty@tty1.service" \
+              || { echo "::error::getty@tty1.service 未 enable"; exit 1; }
             sudo test ! -L "$MNT/etc/systemd/system/multi-user.target.wants/usb-gadget.service" \
               || { echo "::error::usb-gadget.service 不应 enable（会与内建 g_serial 抢 UDC 使 COM15 消失）"; exit 1; }
             # 非空校验：0 字节文件也算存在，必须额外拦住（img2simg 抢写曾让收尾文件全成 0 字节）
@@ -484,6 +486,7 @@ jobs:
                      "$MNT/usr/local/sbin/grow-rootfs.sh" "$MNT/etc/systemd/system/grow-rootfs.service" \
                      "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
                      "$MNT/etc/systemd/system/fb-restore.service" "$MNT/usr/local/bin/fb-restore" \
+                     "$MNT/usr/local/sbin/fb-boot-console.sh" \
                      "$MNT/usr/local/bin/kb-toggle" "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" \
                      "$MNT/etc/console-keys.kmap" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/etc/systemd/logind.conf.d/10-powerkey.conf" \
@@ -492,6 +495,7 @@ jobs:
             done
             for f in "$MNT/etc/systemd/system/quiet-console.service" "$MNT/etc/systemd/system/console-font.service" \
                      "$MNT/etc/systemd/system/fb-restore.service" "$MNT/usr/local/bin/fb-restore" \
+                     "$MNT/usr/local/sbin/fb-boot-console.sh" \
                      "$MNT/etc/systemd/system/grow-rootfs.service" "$MNT/etc/systemd/system/kb-toggle.service" \
                      "$MNT/etc/systemd/system/buffyboard.service" "$MNT/etc/systemd/system/console-keys.service" \
                      "$MNT/usr/local/bin/screenctl" "$MNT/usr/local/sbin/console-keys" "$MNT/etc/console-keys.kmap" \
