@@ -114,6 +114,11 @@ fastboot reboot
 - WiFi WCN3990（配 `qrtr-ns` / `rmtfs` / `pd-mapper` / `tqftpserv`）、蓝牙 WCN3990（含 `bootmac` 与设备树补丁）；
 - 内建 `g_serial` 提供 COM15（115200），`kmsg-console.service` + journald 转发把内核/系统日志送到串口。
 
+**Xiaomi Mi 5s 专属**
+- 电源键短按（<3s 松开）息屏/亮屏（`power-key` 守护 → `volmenu key enter` → `screenctl toggle`，菜单打开时作「确认」），长按 ≥3s 直接 `poweroff` 关机；logind 与 hkdm 的电源键处理均设为 ignore，避免重复触发；
+- 音量上打开 `volmenu` 终端菜单（屏幕灭时先点亮），音量下切换 `buffyboard` 虚拟键盘；
+- `screenctl` 息屏真正下电面板（`fb0/blank=4` 并解绑 fbcon），亮屏恢复 fbcon、盲文字体与保存的亮度。
+
 **RK3588 专属**
 - armbian 风格 `BOOT` 分区与 `extlinux`/`boot.scr` 引导，AP6275P WiFi 固件本地化，模块不压缩。
 
@@ -136,7 +141,7 @@ fastboot reboot
 │   ├── consolefonts/ / wifi-debs/            # 盲文字体、WiFi 用户空间 deb
 │   └── overlay/                              # screenctl、kb-toggle、fb-restore、kmsg-console、buffyboard 等服务与源码
 ├── rk3588/                                   # bootloader、firmware、引导与脚本
-└── mi5s/                                     # defconfig、firmware、摄像头 tuning、补丁与设备端工具
+└── mi5s/                                     # defconfig、firmware、power-key 守护、摄像头 tuning、补丁与设备端工具
 ```
 
 ---
