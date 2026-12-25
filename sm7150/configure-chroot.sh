@@ -387,6 +387,7 @@ systemctl enable getty@tty1.service
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/local/sbin/kmsg-console.sh
+chmod 755 /usr/local/sbin/wlan-mac.sh
 chmod 755 /usr/bin/buffyboard
 # 息屏/假亮时按音量下要先真正点亮屏幕（screenctl on，含 fb-restore）再画键盘
 grep -q '^ExecStartPre=-/usr/local/bin/screenctl wake$' /etc/systemd/system/buffyboard.service \
