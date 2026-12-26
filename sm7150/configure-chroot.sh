@@ -175,14 +175,41 @@ cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'GETTY'
 ExecStart=
 ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
 GETTY
-# ttyGS0（USB gadget 串口）：autologin root——console=ttyGS0 的登录入口
-# 必须用 serial-getty@（cmdline console=ttyGS0 触发的是它，不是 getty@），
-# 与正常运行的系统和 mi5s workflow 一致；--local-line 避免等载波。
+# ttyGS0（USB gadget 串口 / COM15）：直接起交互 bash，不再走 agetty --autologin + login。
+# 2026-12-26 实测结论（屏幕虚拟键盘 / SSH 触发 reboot 卡 20~90s 的根因）：
+#  1) 旧方案 login+bash 属于 logind 会话（session-N.scope）。PC 没开 COM15 读串口时，
+#     ttyGS0 输出缓冲早已被 kmsg-console 的日志写满；bash 退出时恢复 terminal 设置的
+#     set_termios 要等 tty 输出排空，直接阻塞在 tty 写队列里。SIGHUP 杀不掉，logind 报
+#     "Failed to abandon session scope ... Connection timed out"，systemd 等 session stop
+#     最长 90s（屏幕截图里的 "(51s / 1min 30s) Job session-3.scope/stop"）。
+#     改成 bash 直接当 MainPID（无 login/PAM，不产生 logind 会话），且 --noediting 不启用
+#     readline、退出不恢复 termios：SIGHUP 毫秒级退出（实测 COM15 未开时 stop 58ms）。
+#  2) PC 没读 COM15 时串口输出缓冲是满的，任何写 ttyGS0 的进程都会卡在 write。
+#     serial-getty 停止时 SIGHUP 给 bash，但 bash 在等前台 fastfetch（fastfetch 卡在
+#     tty write），结果 stop 拖 15.4s（超时被 SIGKILL）。bash.bashrc 已排除 ttyGS0 不跑
+#     fastfetch，这里再保留 TimeoutStopSec=3 兜底，避免关机被串口拖住。
 mkdir -p /etc/systemd/system/serial-getty@ttyGS0.service.d
 cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
 [Service]
+Type=simple
+Environment=HOME=/root
+Environment=USER=root
+Environment=LOGNAME=root
+Environment=SHELL=/bin/bash
+Environment=TERM=vt100
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=
-ExecStart=-/sbin/agetty --autologin root --local-line --keep-baud 115200,57600,38400,9600 %I $TERM
+ExecStart=/bin/bash --noediting -i
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYReset=no
+TTYVHangup=no
+TTYVTDisallocate=no
+KillSignal=SIGHUP
+TimeoutStopSec=3
+Restart=always
+RestartSec=1
 GETTY0
 
 echo "=========== 网络 / 时区 ==========="
@@ -437,8 +464,10 @@ for home in /root "/home/$USER_NAME"; do
 done
 # 只在交互式 bash 输出一次 fastfetch：login shell 会先读 /etc/profile 再读
 # /etc/bash.bashrc，两处都写会导致开机/新开终端输出两次。
+# 排除 ttyGS0（COM15 串口）：PC 没读串口时 fastfetch 会卡在 tty write 写不完，
+# 既阻塞串口 shell 又拖慢 serial-getty 停止（曾导致关机多等 15s）。
 sed -i '/fastfetch/d' /etc/profile /etc/bash.bashrc 2>/dev/null || true
-echo '[ -x /usr/bin/fastfetch ] && [ -t 0 ] && fastfetch' >> /etc/bash.bashrc
+echo '[ -x /usr/bin/fastfetch ] && [ -t 0 ] && [ "$(tty 2>/dev/null)" != /dev/ttyGS0 ] && fastfetch' >> /etc/bash.bashrc
 echo "Ubuntu Server for Redmi K20 (sm7150)" > /etc/motd
 
 # 静默 console（ADSP crash 刷屏）+ mi5s 字号（VGA 16x32）的 service
