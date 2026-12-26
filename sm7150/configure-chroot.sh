@@ -530,6 +530,12 @@ done
 ! grep -q fastfetch /etc/profile || { echo "::error::/etc/profile 仍有 fastfetch（会重复输出）"; exit 1; }
 grep -q 'fastfetch' /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
 [ "$(grep -c fastfetch /etc/bash.bashrc)" -eq 1 ] || { echo "::error::fastfetch 调用超过一次"; exit 1; }
+grep -q 'ttyGS0' /etc/bash.bashrc || { echo "::error::fastfetch 未排除 ttyGS0 串口（满缓冲会阻塞串口 shell/关机）"; exit 1; }
+# ttyGS0 串口壳必须是直接 --noediting bash（不能退回 agetty --autologin + login，否则关机被串口阻塞拖 30~90s）
+grep -q '^ExecStart=/bin/bash --noediting -i$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+  || { echo "::error::serial-getty@ttyGS0 未改为直接 --noediting bash"; exit 1; }
+grep -q '^TimeoutStopSec=3$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+  || { echo "::error::serial-getty@ttyGS0 缺 TimeoutStopSec=3 兜底"; exit 1; }
 # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
 for f in /lib/firmware/qcom/sm7150/xiaomi/davinci/adsp.mbn \
          /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin.zst \
