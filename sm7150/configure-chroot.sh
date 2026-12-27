@@ -182,13 +182,89 @@ GETTY
 #     set_termios 要等 tty 输出排空，直接阻塞在 tty 写队列里。SIGHUP 杀不掉，logind 报
 #     "Failed to abandon session scope ... Connection timed out"，systemd 等 session stop
 #     最长 90s（屏幕截图里的 "(51s / 1min 30s) Job session-3.scope/stop"）。
-#     改成 bash 直接当 MainPID（无 login/PAM，不产生 logind 会话），且 --noediting 不启用
-#     readline、退出不恢复 termios：SIGHUP 毫秒级退出（实测 COM15 未开时 stop 58ms）。
+#     改成 bash 直接当 MainPID（无 login/PAM，不产生 logind 会话）即可根治。
 #  2) PC 没读 COM15 时串口输出缓冲是满的，任何写 ttyGS0 的进程都会卡在 write。
 #     serial-getty 停止时 SIGHUP 给 bash，但 bash 在等前台 fastfetch（fastfetch 卡在
 #     tty write），结果 stop 拖 15.4s（超时被 SIGKILL）。bash.bashrc 已排除 ttyGS0 不跑
 #     fastfetch，这里再保留 TimeoutStopSec=3 兜底，避免关机被串口拖住。
+#  3) 2026-12-27：主线 7.4 已带 shutdown-only 内核补丁
+#     （0003-sm7150-shutdown-ttygs0-master.patch），可安全恢复 readline：
+#     COM15 的退格/上键历史都正常。但 readline 退出时 tcsetattr(TCSADRAIN)
+#     会等 ttyGS0 输出排空，PC 没读 COM15 时会在内核里卡死（shutdown_bypass
+#     也救不了），因此额外用 LD_PRELOAD 仅对 ttyGS0 降级为 TCSANOW（实测
+#     stop 0.05s、无孤儿进程，屏幕输入 reboot 正常）。
+#     6.18 内核未打 0003 补丁（gs_close 仍等 15s），保持 --noediting 不动。
 mkdir -p /etc/systemd/system/serial-getty@ttyGS0.service.d
+SERIES_READLINE=0
+case "${KVER:-}" in
+  7.*|8.*|9.*) SERIES_READLINE=1 ;;
+esac
+if [ "$SERIES_READLINE" = 1 ]; then
+cat > /etc/inputrc.serial <<'INPUTRC'
+# COM15 /dev/ttyGS0 专用 readline 配置：兼容 PuTTY / Windows Terminal / MobaXterm
+set input-meta on
+set output-meta on
+set convert-meta off
+set enable-bracketed-paste off
+set bell-style none
+$if mode=emacs
+"\C-h": backward-delete-char
+"\177": backward-delete-char
+"\e[A": previous-history
+"\e[B": next-history
+"\e[C": forward-char
+"\e[D": backward-char
+"\eOA": previous-history
+"\eOB": next-history
+"\eOC": forward-char
+"\eOD": backward-char
+"\e[1~": beginning-of-line
+"\e[H": beginning-of-line
+"\e[7~": beginning-of-line
+"\e[4~": end-of-line
+"\e[F": end-of-line
+"\e[8~": end-of-line
+"\e[3~": delete-char
+"\e[2~": quoted-insert
+"\e[1;5C": forward-word
+"\e[1;5D": backward-word
+"\e[5C": forward-word
+"\e[5D": backward-word
+"\e\e[C": forward-word
+"\e\e[D": backward-word
+$endif
+INPUTRC
+# readline 退出时 tcsetattr(TCSADRAIN) 会等 ttyGS0 输出排空；PC 没读 COM15 时
+# 该等待在内核里卡死（shutdown_bypass 也救不了），用 LD_PRELOAD 仅对 ttyGS0
+# 降级为 TCSANOW：保留完整行编辑/历史，关机毫秒级停止。
+test -f /usr/local/src/serial-tcsetattr-now.c || { echo "::error::缺 serial-tcsetattr-now.c"; exit 1; }
+gcc -shared -fPIC -O2 -Wall -o /usr/local/lib/libserial-tcsetattr-now.so /usr/local/src/serial-tcsetattr-now.c -ldl
+chmod 644 /usr/local/lib/libserial-tcsetattr-now.so
+cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
+[Service]
+Type=simple
+Environment=HOME=/root
+Environment=USER=root
+Environment=LOGNAME=root
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm
+Environment=INPUTRC=/etc/inputrc.serial
+Environment=LD_PRELOAD=/usr/local/lib/libserial-tcsetattr-now.so
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=
+ExecStart=/bin/bash -i
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYReset=no
+TTYVHangup=no
+TTYVTDisallocate=no
+KillSignal=SIGHUP
+TimeoutStopSec=3
+Restart=always
+RestartSec=1
+GETTY0
+else
 cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
 [Service]
 Type=simple
@@ -211,6 +287,9 @@ TimeoutStopSec=3
 Restart=always
 RestartSec=1
 GETTY0
+fi
+# /root/.bashrc 的 OSC 0 窗口标题转义在简陋串口终端里会显示成乱码，串口跳过
+sed -i '/\\e]0;/s/^[[:space:]]*PS1="/[ "$(tty 2>\/dev\/null)" != \/dev\/ttyGS0 ] \&\& PS1="/' /root/.bashrc
 
 echo "=========== 网络 / 时区 ==========="
 echo "redmik20" > /etc/hostname
@@ -386,6 +465,29 @@ printf 'kernel.printk = 3 4 1 7\n' > /etc/sysctl.d/99-quiet-console.conf
 test -f /usr/local/src/kb-toggle.c || { echo "::error::缺 kb-toggle.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/kb-toggle /usr/local/src/kb-toggle.c
 chmod 755 /usr/local/bin/kb-toggle
+# 屏幕亮着且 30 秒无本地输入（按键/触摸/虚拟键盘 uinput）自动息屏，复用 screenctl off
+test -f /usr/local/src/screen-idle.c || { echo "::error::缺 screen-idle.c"; exit 1; }
+gcc -O2 -Wall -o /usr/local/bin/screen-idle /usr/local/src/screen-idle.c
+chmod 755 /usr/local/bin/screen-idle
+cat > /etc/systemd/system/screen-idle.service <<'SIDLE'
+[Unit]
+Description=Auto blank screen after 30s of no local input
+After=multi-user.target kb-toggle.service
+ConditionPathExists=/dev/fb0
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/screen-idle 30
+Restart=on-failure
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target
+SIDLE
+systemctl enable screen-idle.service
 # 亮屏强制 fb_set_var(FB_ACTIVATE_FORCE)：7.4 上仅写 fb0/blank=0 不会重新使能 DPU encoder
 test -f /usr/local/src/fb-restore.c || { echo "::error::缺 fb-restore.c"; exit 1; }
 gcc -O2 -Wall -o /usr/local/bin/fb-restore /usr/local/src/fb-restore.c
@@ -498,12 +600,15 @@ for f in /etc/motd \
          /etc/systemd/system/fb-restore.service \
          /etc/systemd/system/kmsg-console.service \
          /etc/systemd/system/ttygs0-shutdown.service \
+         /etc/systemd/system/screen-idle.service \
          /etc/systemd/journald.conf.d/10-console.conf \
          /usr/local/sbin/kmsg-console.sh \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
          /etc/profile.d/zz-console-locale.sh \
-         /usr/local/src/kb-toggle.c /usr/local/src/fb-restore.c /etc/sysctl.d/99-quiet-console.conf \
+         /usr/local/src/kb-toggle.c /usr/local/src/fb-restore.c /usr/local/src/screen-idle.c \
+         /usr/local/src/serial-tcsetattr-now.c \
+         /etc/sysctl.d/99-quiet-console.conf \
          /etc/chrony/chrony.conf /etc/console-keys.kmap /etc/systemd/system/console-keys.service \
          /etc/systemd/logind.conf.d/10-powerkey.conf \
          /etc/udev/rules.d/10-wlan-mac.rules /usr/local/sbin/wlan-mac.sh; do
@@ -511,7 +616,7 @@ for f in /etc/motd \
 done
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
-for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
+for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/local/bin/screen-idle /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
          /usr/local/sbin/fb-boot-console.sh /usr/local/sbin/wlan-mac.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done
@@ -532,11 +637,26 @@ done
 grep -q 'fastfetch' /etc/bash.bashrc || { echo "::error::/etc/bash.bashrc 未加 fastfetch"; exit 1; }
 [ "$(grep -c fastfetch /etc/bash.bashrc)" -eq 1 ] || { echo "::error::fastfetch 调用超过一次"; exit 1; }
 grep -q 'ttyGS0' /etc/bash.bashrc || { echo "::error::fastfetch 未排除 ttyGS0 串口（满缓冲会阻塞串口 shell/关机）"; exit 1; }
-# ttyGS0 串口壳必须是直接 --noediting bash（不能退回 agetty --autologin + login，否则关机被串口阻塞拖 30~90s）
-grep -q '^ExecStart=/bin/bash --noediting -i$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
-  || { echo "::error::serial-getty@ttyGS0 未改为直接 --noediting bash"; exit 1; }
+# ttyGS0 串口壳必须是直接 bash（不能退回 agetty --autologin + login，否则关机被串口阻塞拖 30~90s）
+if [ "$SERIES_READLINE" = 1 ]; then
+  grep -q '^ExecStart=/bin/bash -i$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+    || { echo "::error::serial-getty@ttyGS0 未改为直接 bash -i"; exit 1; }
+  grep -q '^Environment=TERM=xterm$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+    || { echo "::error::serial-getty@ttyGS0 缺 TERM=xterm"; exit 1; }
+  grep -q '^Environment=INPUTRC=/etc/inputrc.serial$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+    || { echo "::error::serial-getty@ttyGS0 缺 INPUTRC=/etc/inputrc.serial"; exit 1; }
+  grep -q '^Environment=LD_PRELOAD=/usr/local/lib/libserial-tcsetattr-now.so$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+    || { echo "::error::serial-getty@ttyGS0 缺 LD_PRELOAD tcsetattr 垫片（readline 退出会卡死关机）"; exit 1; }
+  [ -s /etc/inputrc.serial ] && [ -s /usr/local/lib/libserial-tcsetattr-now.so ] \
+    || { echo "::error::串口 readline 配置或垫片为空"; exit 1; }
+else
+  grep -q '^ExecStart=/bin/bash --noediting -i$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
+    || { echo "::error::6.18 串口壳应保留 --noediting bash"; exit 1; }
+fi
 grep -q '^TimeoutStopSec=3$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
   || { echo "::error::serial-getty@ttyGS0 缺 TimeoutStopSec=3 兜底"; exit 1; }
+[ -L /etc/systemd/system/multi-user.target.wants/screen-idle.service ] \
+  || { echo "::error::screen-idle.service 未 enable"; exit 1; }
 # 固件断言：/lib/firmware 与 /usr/share/qcom 两条路径都要铺进去（缺一则构建失败）
 for f in /lib/firmware/qcom/sm7150/xiaomi/davinci/adsp.mbn \
          /lib/firmware/ath10k/WCN3990/hw1.0/board-2.bin.zst \

@@ -289,6 +289,30 @@ if [ -f /usr/local/src/power-key.c ]; then
     gcc -O2 -Wall -o /usr/local/bin/power-key /usr/local/src/power-key.c
     chmod 755 /usr/local/bin/power-key
 fi
+# 屏幕亮着且 30 秒无本地输入（按键/触摸/虚拟键盘 uinput）自动息屏，复用 screenctl off
+if [ -f /usr/local/src/screen-idle.c ]; then
+    gcc -O2 -Wall -o /usr/local/bin/screen-idle /usr/local/src/screen-idle.c
+    chmod 755 /usr/local/bin/screen-idle
+    cat > /etc/systemd/system/screen-idle.service <<'SIDLE'
+[Unit]
+Description=Auto blank screen after 30s of no local input
+After=multi-user.target console-keys.service
+ConditionPathExists=/dev/fb0
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/screen-idle 30
+Restart=on-failure
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target
+SIDLE
+    systemctl enable screen-idle.service
+fi
 [ -d /etc/hkdm ] && chmod -R a+rX /etc/hkdm
 
 # ---------------------------------------------------------------------------

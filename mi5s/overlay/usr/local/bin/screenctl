@@ -29,6 +29,7 @@ set -u
 
 BLANK=/sys/class/graphics/fb0/blank
 SAVED=/run/screenctl.brightness
+STATE=/run/screenctl.state
 
 # fbcon 对应的 vtcon 编号不固定，按名字找
 FBCON=""
@@ -80,6 +81,7 @@ screen_off() {
     systemctl --no-block stop buffyboard 2>/dev/null
     fbcon_off                                      # fbcon 摘掉，别再往 fb 上画
     echo 4 > "$BLANK"                              # FB_BLANK_POWERDOWN
+    echo off > "$STATE"
 }
 
 screen_on() {
@@ -98,14 +100,21 @@ screen_on() {
         fi
         echo "$want" > "$BL/brightness"
     fi
+    echo on > "$STATE"
 }
+
+# 息屏后按任意键，VT notifier 可能先把 blank 改成 0（但 mi5s/sm7150 的 DRM
+# 面板未必真正恢复），仅看 blank 会把「假亮」误判为已亮；真实状态记在 STATE。
+state=""
+[ -r "$STATE" ] && read -r state < "$STATE"
 
 case "${1:-toggle}" in
 on)     screen_on;  echo "screen on" ;;
 off)    screen_off; echo "screen off (panel powered down)" ;;
-toggle) if [ "$cur" = 0 ]; then screen_off; echo "screen off"; else screen_on; echo "screen on"; fi ;;
+toggle) if [ "$state" = off ]; then screen_on; echo "screen on"; else screen_off; echo "screen off"; fi ;;
 status)
     printf 'blank:      %s (%s)\n' "$cur" "$([ "$cur" = 0 ] && echo on || echo off)"
+    printf 'state:      %s\n' "${state:-(无记录)}"
     printf 'dpms:       %s\n' "$(cat /sys/class/drm/card0-DSI-1/dpms 2>/dev/null)"
     [ -n "$BL" ] && printf 'brightness: %s / %s\n' "$(cat $BL/brightness)" "$(cat $BL/max_brightness)"
     [ -r "$SAVED" ] && printf 'saved bl:   %s\n' "$(cat $SAVED)"
