@@ -42,22 +42,25 @@ static void emit(const char *buf, size_t len)
     (void)n;   /* EAGAIN / 部分写 / EPIPE 一律丢弃，不重试 */
 }
 
-/* 解析 /dev/kmsg 单行 "<lvl>,<seq>,<ts>[,<flags>];<text>\n"，只保留正文 */
-static void handle_line(const char *line, size_t len)
+/* 解析 /dev/kmsg 单行 "<lvl>,<seq>,<ts>,<flags>;<text>\n"（无尖括号），只保留正文 */
+static void handle_line(char *line, size_t len)
 {
-    if (len < 4 || line[0] != '<')
+    if (len < 4 || line[0] < '0' || line[0] > '9' || line[1] != ',')
         return;
-    int level = line[1] - '0';
-    if (level < 0 || level > MAX_LEVEL)
+    int level = line[0] - '0';
+    if (level > MAX_LEVEL)
         return;
     const char *semi = memchr(line, ';', len);
     if (!semi)
         return;
     const char *text = semi + 1;
     size_t text_len = len - (size_t)(text - line);
-    if (text_len == 0)
+    if (text_len == 0 || text_len + 1 > LINE_CAP)
         return;
-    emit(text, text_len);
+    /* /dev/kmsg 正文不带换行，补一个 \n 保持与 dmesg 相同的逐行格式 */
+    memmove(line, text, text_len);
+    line[text_len] = '\n';
+    emit(line, text_len + 1);
 }
 
 int main(int argc, char **argv)
