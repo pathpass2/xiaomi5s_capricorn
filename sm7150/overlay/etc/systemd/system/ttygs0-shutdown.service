@@ -1,0 +1,18 @@
+[Unit]
+Description=Drop pending ttyGS0 output before stopping serial console on shutdown
+# 停止顺序是启动顺序的逆序：After= 保证本服务在 kmsg-console / serial-getty@ttyGS0 之前停，
+# 先把 shutdown_bypass=1 通知内核，让它们 close ttyGS0 时不再等待 PC 端读取 COM15
+# （否则 g_serial/dwc3 会在 bulk-IN 排空上卡 15s~数分钟，屏幕/SSH 输入 reboot 会卡住）。
+# 仅在关机/重启阶段写一次开关；正常开机、串口登录、屏幕、WiFi 等均不受影响。
+After=kmsg-console.service serial-getty@ttyGS0.service
+Before=shutdown.target reboot.target halt.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/bin/sh -c 'for f in /sys/module/*/parameters/shutdown_bypass; do [ -w "$f" ] && echo 1 > "$f"; done; exit 0'
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -304,7 +304,7 @@ UGSVC
 echo "=========== 开机自启 ==========="
 systemctl disable systemd-timesyncd 2>/dev/null || true
 systemctl disable usb-gadget.service 2>/dev/null || true
-systemctl enable ssh NetworkManager chrony bluetooth.service console-keys.service serial-getty@ttyGS0.service
+systemctl enable ssh NetworkManager chrony bluetooth.service console-keys.service serial-getty@ttyGS0.service ttygs0-shutdown.service
 for s in qrtr-ns.service rmtfs.service pd-mapper.service tqftpserv.service bootmac-bluetooth.service; do
   systemctl enable "$s" 2>/dev/null || true
 done
@@ -497,6 +497,7 @@ for f in /etc/motd \
          /etc/systemd/system/console-font.service \
          /etc/systemd/system/fb-restore.service \
          /etc/systemd/system/kmsg-console.service \
+         /etc/systemd/system/ttygs0-shutdown.service \
          /etc/systemd/journald.conf.d/10-console.conf \
          /usr/local/sbin/kmsg-console.sh \
          /etc/default/console-setup \

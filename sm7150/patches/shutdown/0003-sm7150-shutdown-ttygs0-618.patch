@@ -1,0 +1,146 @@
+From: pathpass2 <pathpass2@users.noreply.github.com>
+Subject: [PATCH] sm7150: bypass ttyGS0 drain wait on shutdown (6.18)
+
+--- a/drivers/usb/gadget/function/u_serial.c
++++ b/drivers/usb/gadget/function/u_serial.c
+@@ -141,6 +141,49 @@
+ 
+ #define GS_CLOSE_TIMEOUT		15		/* seconds */
+ 
++/*
++ * Shutdown-only bypass for ttyGS0 (g_serial / COM15).
++ * When the USB host has not opened COM15, bulk-IN requests never drain:
++ * gs_close() waits GS_CLOSE_TIMEOUT seconds and gserial_free_port() can
++ * block forever in wait_event(port->close_wait, ...). systemd sets
++ * shutdown_bypass=1 before stopping serial-getty@kmsg-console on shutdown;
++ * from then on pending output is dropped instead of waiting for the host.
++ * Normal runtime (bypass=false) is completely unchanged.
++ */
++static bool gs_shutdown_bypass;
++
++static int gs_shutdown_bypass_set(const char *val, const struct kernel_param *kp)
++{
++	int ret = param_set_bool(val, kp);
++	int i;
++
++	if (ret)
++		return ret;
++	if (!gs_shutdown_bypass)
++		return 0;
++
++	for (i = 0; i < MAX_U_SERIAL_PORTS; i++) {
++		struct gs_port *p = ports[i].port;
++		if (!p)
++			continue;
++		spin_lock_irq(&p->port_lock);
++		kfifo_reset(&p->port_write_buf);
++		wake_up_interruptible(&p->drain_wait);
++		wake_up(&p->close_wait);
++		spin_unlock_irq(&p->port_lock);
++	}
++	return 0;
++}
++
++static const struct kernel_param_ops gs_shutdown_bypass_ops = {
++	.set	= gs_shutdown_bypass_set,
++	.get	= param_get_bool,
++};
++module_param_cb(shutdown_bypass, &gs_shutdown_bypass_ops,
++		&gs_shutdown_bypass, 0644);
++MODULE_PARM_DESC(shutdown_bypass,
++		"Drop pending ttyGS0 output without waiting for USB host on shutdown");
++
+ 
+ 
+ #ifdef VERBOSE_DEBUG
+@@ -681,6 +724,9 @@
+ {
+ 	int cond;
+ 
++	if (gs_shutdown_bypass)
++		return 1;
++
+ 	/* return true on disconnect or empty buffer or if raced with open() */
+ 	spin_lock_irq(&p->port_lock);
+ 	cond = p->port_usb == NULL || !kfifo_len(&p->port_write_buf) ||
+@@ -696,6 +742,16 @@
+ 	struct gserial	*gser;
+ 
+ 	spin_lock_irq(&port->port_lock);
++
++	if (gs_shutdown_bypass && port->port.count == 1) {
++		kfifo_reset(&port->port_write_buf);
++		port->start_delayed = false;
++		port->port.count = 0;
++		port->port.tty = NULL;
++		wake_up(&port->close_wait);
++		spin_unlock_irq(&port->port_lock);
++		return;
++	}
+ 
+ 	if (port->port.count != 1) {
+ raced_with_open:
+@@ -760,6 +816,10 @@
+ 			port->port_num, tty, count);
+ 
+ 	spin_lock_irqsave(&port->port_lock, flags);
++	if (gs_shutdown_bypass) {
++		spin_unlock_irqrestore(&port->port_lock, flags);
++		return count;
++	}
+ 	if (count)
+ 		count = kfifo_in(&port->port_write_buf, buf, count);
+ 
+@@ -1256,8 +1316,17 @@
+ {
+ 	cancel_delayed_work_sync(&port->push);
+ 	/* wait for old opens to finish */
+-	wait_event(port->close_wait, gs_closed(port));
+-	WARN_ON(port->port_usb != NULL);
++	if (gs_shutdown_bypass) {
++		spin_lock_irq(&port->port_lock);
++		port->port.count = 0;
++		port->port.tty = NULL;
++		kfifo_reset(&port->port_write_buf);
++		spin_unlock_irq(&port->port_lock);
++	} else {
++		wait_event(port->close_wait, gs_closed(port));
++	}
++	if (!gs_shutdown_bypass)
++		WARN_ON(port->port_usb != NULL);
+ 	tty_port_destroy(&port->port);
+ 	kfree(port);
+ }
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -1034,7 +1034,10 @@
+ 	dwc3_stop_active_transfer(dep, true, false);
+ 
+ 	/* If endxfer is delayed, avoid unmapping requests */
+-	if (dep->flags & DWC3_EP_DELAY_STOP)
++	if (!(system_state == SYSTEM_HALT ||
++	      system_state == SYSTEM_POWER_OFF ||
++	      system_state == SYSTEM_RESTART) &&
++	    (dep->flags & DWC3_EP_DELAY_STOP))
+ 		return;
+ 
+ 	/* - giveback all requests to gadget driver */
+@@ -3996,6 +3999,18 @@
+ 	    (dep->flags & DWC3_EP_END_TRANSFER_PENDING))
+ 		return;
+ 
++	if (system_state == SYSTEM_HALT ||
++	    system_state == SYSTEM_POWER_OFF ||
++	    system_state == SYSTEM_RESTART) {
++		/* On shutdown the USB host may never issue bulk-IN; force
++		 * EndTransfer now so pending requests are returned immediately
++		 * with -ESHUTDOWN instead of stalling gadget disconnect.
++		 */
++		dep->flags &= ~DWC3_EP_DELAY_STOP;
++		__dwc3_stop_active_transfer(dep, true, false);
++		return;
++	}
++
+ 	/*
+ 	 * If a Setup packet is received but yet to DMA out, the controller will
+ 	 * not process the End Transfer command of any endpoint. Polling of its
