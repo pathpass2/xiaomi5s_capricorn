@@ -236,10 +236,15 @@ $endif
 INPUTRC
 # readline 退出时 tcsetattr(TCSADRAIN) 会等 ttyGS0 输出排空；PC 没读 COM15 时
 # 该等待在内核里卡死（shutdown_bypass 也救不了），用 LD_PRELOAD 仅对 ttyGS0
-# 降级为 TCSANOW：保留完整行编辑/历史，关机毫秒级停止。
+# 降级为 TCSANOW，并把 ttyGS0 的 write 临时设为 O_NONBLOCK（队列满就丢弃）：
+# 保留完整行编辑/历史，插不插 USB、PC 读不读 COM15 都不卡。
 test -f /usr/local/src/serial-tcsetattr-now.c || { echo "::error::缺 serial-tcsetattr-now.c"; exit 1; }
 gcc -shared -fPIC -O2 -Wall -o /usr/local/lib/libserial-tcsetattr-now.so /usr/local/src/serial-tcsetattr-now.c -ldl
 chmod 644 /usr/local/lib/libserial-tcsetattr-now.so
+# kmsg-console：非阻塞丢弃式转发内核 err/warn 到 COM15，取代阻塞的 dmesg -w >> ttyGS0
+test -f /usr/local/src/kmsg-console.c || { echo "::error::缺 kmsg-console.c"; exit 1; }
+gcc -O2 -Wall -Wextra -o /usr/local/bin/kmsg-console /usr/local/src/kmsg-console.c
+chmod 755 /usr/local/bin/kmsg-console
 cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
 [Service]
 Type=simple
@@ -516,6 +521,7 @@ systemctl enable getty@tty1.service
 chmod 755 /usr/local/bin/screenctl
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/local/sbin/kmsg-console.sh
+chmod 755 /usr/local/bin/kmsg-console
 chmod 755 /usr/local/sbin/wlan-mac.sh
 chmod 755 /usr/bin/buffyboard
 # 息屏/假亮时按音量下要先真正点亮屏幕（screenctl on，含 fb-restore）再画键盘
@@ -603,12 +609,14 @@ for f in /etc/motd \
          /etc/systemd/system/screen-idle.service \
          /etc/systemd/journald.conf.d/10-console.conf \
          /etc/systemd/system/systemd-journal-flush.service.d/10-short-timeout.conf \
+         /etc/systemd/system/rmtfs.service.d/10-short-stop.conf \
          /usr/local/sbin/kmsg-console.sh \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
          /etc/profile.d/zz-console-locale.sh \
          /usr/local/src/kb-toggle.c /usr/local/src/fb-restore.c /usr/local/src/screen-idle.c \
-         /usr/local/src/serial-tcsetattr-now.c \
+         /usr/local/src/serial-tcsetattr-now.c /usr/local/src/kmsg-console.c \
+         /usr/local/bin/kmsg-console \
          /etc/sysctl.d/99-quiet-console.conf \
          /etc/chrony/chrony.conf /etc/console-keys.kmap /etc/systemd/system/console-keys.service \
          /etc/systemd/logind.conf.d/10-powerkey.conf \
@@ -654,6 +662,10 @@ else
   grep -q '^ExecStart=/bin/bash --noediting -i$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
     || { echo "::error::6.18 串口壳应保留 --noediting bash"; exit 1; }
 fi
+grep -q '^ForwardToConsole=no$' /etc/systemd/journald.conf.d/10-console.conf \
+  || { echo "::error::journald 仍向 ttyGS0 转发日志（插 USB 不读会卡开机）"; exit 1; }
+[ -x /usr/local/bin/kmsg-console ] \
+  || { echo "::error::缺非阻塞 kmsg-console"; exit 1; }
 grep -q '^TimeoutStopSec=3$' /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf \
   || { echo "::error::serial-getty@ttyGS0 缺 TimeoutStopSec=3 兜底"; exit 1; }
 [ -L /etc/systemd/system/multi-user.target.wants/screen-idle.service ] \
