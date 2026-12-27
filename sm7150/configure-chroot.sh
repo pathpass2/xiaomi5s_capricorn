@@ -199,6 +199,11 @@ SERIES_READLINE=0
 case "${KVER:-}" in
   7.*|8.*|9.*) SERIES_READLINE=1 ;;
 esac
+# kmsg-console：非阻塞丢弃式转发内核 err/warn 到 COM15，取代阻塞的 dmesg -w >> ttyGS0
+# （master 与 6.18 都需要：journald.conf 已 ForwardToConsole=no，内核日志靠它转发）
+test -f /usr/local/src/kmsg-console.c || { echo "::error::缺 kmsg-console.c"; exit 1; }
+gcc -O2 -Wall -Wextra -o /usr/local/bin/kmsg-console /usr/local/src/kmsg-console.c
+chmod 755 /usr/local/bin/kmsg-console
 if [ "$SERIES_READLINE" = 1 ]; then
 cat > /etc/inputrc.serial <<'INPUTRC'
 # COM15 /dev/ttyGS0 专用 readline 配置：兼容 PuTTY / Windows Terminal / MobaXterm
@@ -241,10 +246,6 @@ INPUTRC
 test -f /usr/local/src/serial-tcsetattr-now.c || { echo "::error::缺 serial-tcsetattr-now.c"; exit 1; }
 gcc -shared -fPIC -O2 -Wall -o /usr/local/lib/libserial-tcsetattr-now.so /usr/local/src/serial-tcsetattr-now.c -ldl
 chmod 644 /usr/local/lib/libserial-tcsetattr-now.so
-# kmsg-console：非阻塞丢弃式转发内核 err/warn 到 COM15，取代阻塞的 dmesg -w >> ttyGS0
-test -f /usr/local/src/kmsg-console.c || { echo "::error::缺 kmsg-console.c"; exit 1; }
-gcc -O2 -Wall -Wextra -o /usr/local/bin/kmsg-console /usr/local/src/kmsg-console.c
-chmod 755 /usr/local/bin/kmsg-console
 cat > /etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf <<'GETTY0'
 [Service]
 Type=simple
