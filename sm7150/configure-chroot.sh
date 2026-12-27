@@ -602,6 +602,7 @@ for f in /etc/motd \
          /etc/systemd/system/ttygs0-shutdown.service \
          /etc/systemd/system/screen-idle.service \
          /etc/systemd/journald.conf.d/10-console.conf \
+         /etc/systemd/system/systemd-journal-flush.service.d/10-short-timeout.conf \
          /usr/local/sbin/kmsg-console.sh \
          /etc/default/console-setup \
          /usr/share/consolefonts/Lat15-VGA32x16.psf.gz \
