@@ -478,7 +478,9 @@ chmod 755 /usr/local/bin/screen-idle
 cat > /etc/systemd/system/screen-idle.service <<'SIDLE'
 [Unit]
 Description=Auto blank screen after 30s of no local input
-After=multi-user.target kb-toggle.service
+# 不能写 After=multi-user.target：本单元 WantedBy=multi-user.target，会变成
+# 等所有 multi-user 单元起完才启动，无谓拖慢开机后的自动息屏。
+After=systemd-user-sessions.service kb-toggle.service
 ConditionPathExists=/dev/fb0
 Before=shutdown.target
 Conflicts=shutdown.target

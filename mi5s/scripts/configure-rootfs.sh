@@ -296,7 +296,10 @@ if [ -f /usr/local/src/screen-idle.c ]; then
     cat > /etc/systemd/system/screen-idle.service <<'SIDLE'
 [Unit]
 Description=Auto blank screen after 30s of no local input
-After=multi-user.target console-keys.service
+# 不能写 After=multi-user.target：本单元 WantedBy=multi-user.target，会变成
+# 等所有 multi-user 单元起完才启动；而 multi-user 还会被 serial-getty@ttyGS0
+# 等设备超时（未插 USB 时 80 秒）拖住，导致开机后近两分钟才息屏。
+After=systemd-user-sessions.service console-keys.service
 ConditionPathExists=/dev/fb0
 Before=shutdown.target
 Conflicts=shutdown.target

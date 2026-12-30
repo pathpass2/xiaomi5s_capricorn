@@ -4,6 +4,10 @@
  * 设计要点：
  *  - 只读 poll(/dev/input/event*)，不 EVIOCGRAB、不吞事件：hkdm / kb-toggle /
  *    buffyboard（虚拟键盘经 uinput 注入）照常收到全部按键与触摸事件。
+ *  - 只把「按键按下」（EV_KEY, value=1, 非 BTN_TOUCH）算作活动。mi5s 的触摸屏
+ *    TD4322A7 在面板重新上电后可能持续上报幻影触摸（BTN_TOUCH=1 / 大量 ABS），
+ *    若把触摸事件也算活动，空闲计时永远被清零、30 秒息屏就不会触发。
+ *    tty1 控制台本身不靠触摸操作，虚拟键盘也是通过 uinput 发按键事件，不影响。
  *  - /dev/input 用 inotify 监听 eventN 热插拔（虚拟键盘 uinput 节点是按需创建的）。
  *  - 屏幕是否亮：优先看 /run/screenctl.state（sm7150 与 mi5s 的 screenctl 都维护），
  *    无记录按开机默认亮屏处理，再用 DRM dpms 兜底；只用 blank 不可靠
@@ -26,6 +30,7 @@
 #include <sys/inotify.h>
 #include <time.h>
 #include <unistd.h>
+#include <linux/input.h>
 
 #define IDLE_SEC_DEFAULT 30
 #define MAXEV 64
@@ -242,9 +247,16 @@ int main(int argc, char **argv)
                 }
                 int idx = ino_idx >= 0 ? i - 1 : i;
                 if (pfds[i].revents & POLLIN) {
-                    char buf[4096];
-                    while (read(evs[idx].fd, buf, sizeof(buf)) > 0)
-                        activity = 1;
+                    struct input_event evs_buf[64];
+                    ssize_t nr;
+                    while ((nr = read(evs[idx].fd, evs_buf, sizeof(evs_buf))) > 0) {
+                        int cnt = (int)(nr / (ssize_t)sizeof(struct input_event));
+                        for (int k = 0; k < cnt; k++) {
+                            if (evs_buf[k].type == EV_KEY && evs_buf[k].value == 1 &&
+                                evs_buf[k].code != BTN_TOUCH)
+                                activity = 1;
+                        }
+                    }
                 }
                 if (pfds[i].revents & (POLLHUP | POLLERR | POLLNVAL))
                     need_rescan = 1;
