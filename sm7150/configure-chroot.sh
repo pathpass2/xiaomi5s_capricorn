@@ -480,13 +480,15 @@ cat > /etc/systemd/system/screen-idle.service <<'SIDLE'
 Description=Auto blank screen after 30s of no local input
 # 不能写 After=multi-user.target：本单元 WantedBy=multi-user.target，会变成
 # 等所有 multi-user 单元起完才启动，无谓拖慢开机后的自动息屏。
+# 不能用 ConditionPathExists=/dev/fb0：显示驱动若在启动时还未注册 fb0，
+# 条件会让服务被跳过且不再重试（mi5s 实测息屏失效）；改为 ExecStartPre 等待。
 After=systemd-user-sessions.service kb-toggle.service
-ConditionPathExists=/dev/fb0
 Before=shutdown.target
 Conflicts=shutdown.target
 
 [Service]
 Type=simple
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -e /dev/fb0 ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done; [ -e /dev/fb0 ]'
 ExecStart=/usr/local/bin/screen-idle 30
 Restart=on-failure
 RestartSec=2
