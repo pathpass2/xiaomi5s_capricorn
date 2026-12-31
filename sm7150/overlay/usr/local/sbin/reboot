@@ -1,9 +1,17 @@
 #!/bin/sh
-# reboot 包装：黑屏（面板已下电）状态下直接 reboot，关机流程早期会偶发整机静默
-# 卡死（systemd 刚开始停服务就再无任何日志、看门狗也不复位）；亮屏状态下 reboot
-# 稳定。因此重启前先唤醒屏幕再交给 systemd 正常重启，其它行为与 systemctl reboot 一致。
-if [ -x /usr/local/bin/screenctl ]; then
-    timeout 3 /usr/local/bin/screenctl wake >/dev/null 2>&1
-    sleep 1
+# reboot 包装：黑屏/息屏状态下 systemd 关机流程偶发整机静默卡死（PID1 卡在
+# cgroup/RCU 等待、关机前再无任何日志，硬件看门狗也不复位）；亮屏也复现过，
+# 与屏幕状态无关。无参数时先 sync，再用 sysrq 将文件系统切只读后直接内核重启，
+# 绕过可能卡死的用户态关机流程（ext4 日志 + sync/remount-ro 保证一致性）。
+# 带参数时保持原语义交给 systemctl。
+if [ "$#" -gt 0 ]; then
+    exec /bin/systemctl reboot "$@"
 fi
-exec /bin/systemctl reboot "$@"
+sync
+echo s > /proc/sysrq-trigger 2>/dev/null
+sleep 1
+sync
+echo u > /proc/sysrq-trigger 2>/dev/null
+sleep 1
+echo b > /proc/sysrq-trigger 2>/dev/null
+exec /bin/systemctl reboot
