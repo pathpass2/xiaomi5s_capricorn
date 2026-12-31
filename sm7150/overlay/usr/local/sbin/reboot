@@ -1,0 +1,9 @@
+#!/bin/sh
+# reboot 包装：黑屏（面板已下电）状态下直接 reboot，关机流程早期会偶发整机静默
+# 卡死（systemd 刚开始停服务就再无任何日志、看门狗也不复位）；亮屏状态下 reboot
+# 稳定。因此重启前先唤醒屏幕再交给 systemd 正常重启，其它行为与 systemctl reboot 一致。
+if [ -x /usr/local/bin/screenctl ]; then
+    timeout 3 /usr/local/bin/screenctl wake >/dev/null 2>&1
+    sleep 1
+fi
+exec /bin/systemctl reboot "$@"

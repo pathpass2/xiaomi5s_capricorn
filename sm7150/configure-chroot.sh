@@ -522,6 +522,8 @@ systemctl enable fb-restore.service
 # 显式确保 tty1 自动登录 getty 启用（screen 控制台入口）
 systemctl enable getty@tty1.service
 chmod 755 /usr/local/bin/screenctl
+# reboot 包装：黑屏状态下直接 reboot 会偶发关机早期整机静默卡死，先 screenctl wake 再重启
+chmod 755 /usr/local/sbin/reboot
 chmod 755 /usr/local/sbin/console-keys
 chmod 755 /usr/local/sbin/kmsg-console.sh
 chmod 755 /usr/local/bin/kmsg-console
@@ -623,13 +625,14 @@ for f in /etc/motd \
          /etc/sysctl.d/99-quiet-console.conf \
          /etc/chrony/chrony.conf /etc/console-keys.kmap /etc/systemd/system/console-keys.service \
          /etc/systemd/logind.conf.d/10-powerkey.conf \
-         /etc/udev/rules.d/10-wlan-mac.rules /usr/local/sbin/wlan-mac.sh; do
+         /etc/udev/rules.d/10-wlan-mac.rules /usr/local/sbin/wlan-mac.sh \
+         /usr/local/sbin/reboot; do
   [ -s "$f" ] || { echo "::error::收尾配置缺失或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/share/consolefonts/Lat15-VGA32x16.psf.gz)" -gt 4000 ] \
   || { echo "::error::控制台字体缺 Braille 扩展"; exit 1; }
 for f in /usr/bin/fastfetch /usr/local/bin/kb-toggle /usr/local/bin/fb-restore /usr/local/bin/screen-idle /usr/bin/buffyboard /usr/local/sbin/grow-rootfs.sh \
-         /usr/local/sbin/fb-boot-console.sh /usr/local/sbin/wlan-mac.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys; do
+         /usr/local/sbin/fb-boot-console.sh /usr/local/sbin/wlan-mac.sh /usr/local/bin/screenctl /usr/local/sbin/console-keys /usr/local/sbin/reboot; do
   [ -x "$f" ] && [ -s "$f" ] || { echo "::error::收尾配置不可执行或为空 $f"; exit 1; }
 done
 [ "$(stat -c%s /usr/bin/fastfetch)" -gt 100000 ] || { echo "::error::fastfetch 大小异常"; exit 1; }
