@@ -299,13 +299,16 @@ Description=Auto blank screen after 30s of no local input
 # 不能写 After=multi-user.target：本单元 WantedBy=multi-user.target，会变成
 # 等所有 multi-user 单元起完才启动；而 multi-user 还会被 serial-getty@ttyGS0
 # 等设备超时（未插 USB 时 80 秒）拖住，导致开机后近两分钟才息屏。
+# 也不能用 ConditionPathExists=/dev/fb0：显示驱动在开机 ~14s 才注册 fb0，
+# 早于该时间的启动会被条件直接跳过且不再重试（实测息屏完全失效）。
+# 改为 ExecStartPre 等待 fb0 出现（最多 120s）。
 After=systemd-user-sessions.service console-keys.service
-ConditionPathExists=/dev/fb0
 Before=shutdown.target
 Conflicts=shutdown.target
 
 [Service]
 Type=simple
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -e /dev/fb0 ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done; [ -e /dev/fb0 ]'
 ExecStart=/usr/local/bin/screen-idle 30
 Restart=on-failure
 RestartSec=2
